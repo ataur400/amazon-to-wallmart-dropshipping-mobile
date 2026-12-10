@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sam's Club → Walmart Product Finder</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="page-bg" aria-hidden="true"></div>
+
+<header class="hero">
+    <div class="hero-inner">
+    <div class="brand">
+      <div class="logo-card"><img src="icons/logo.png" alt="SW logo" class="logo" id="logoImg"></div>
+      <div>
+        <h1 class="title3d">
+          <span class="t-a">Sam's Club</span>
+          <span class="t-arrow">→</span>
+          <span class="t-b">Walmart</span>
+          <span class="t-c">Product Finder</span>
+        </h1>
+        <p class="tagline">Buy low at Sam's Club, sell high on Walmart WFS — every match is checked for size, weight, piece count, picture, demand, competition and true net profit.</p>
+      </div>
+    </div>
+    <div class="hero-side">
+      <div class="ver-badge" title="Current version"><span>Version</span><b>v<span id="ver"></span></b><em>NEW</em></div>
+      <div class="side-row"><button class="hist-btn desktop-only" id="btnShowHelpers" title="Show the built-in Sam's Club and Walmart browsers"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9h18M7 7h.01M10 7h.01"/></svg>Browsers</button><button class="hist-btn" id="btnHistory" title="Open scan history"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>History <span class="hb" id="histCount">0</span></button><span class="clock" id="clock"><i class="gi" data-i="calendar" data-c="slate" data-s="xs"></i><span id="clockText"></span></span>
+      <span class="pill" id="statePill"><i class="led"></i><b id="stateText">Ready</b></span></div>
+    </div>
+  </div>
+  <div class="flow">
+    <div class="flow-step"><i class="gi" data-i="warehouse" data-c="blue" data-s="md"></i><div><b>Buy low</b><span>Sam's Club</span></div></div>
+    <div class="flow-line"><span></span></div>
+    <div class="flow-step"><i class="gi" data-i="store" data-c="gold" data-s="md"></i><div><b>Sell high</b><span>Walmart WFS</span></div></div>
+    <div class="flow-line"><span></span></div>
+    <div class="flow-step"><i class="gi" data-i="coins" data-c="green" data-s="md"></i><div><b>Keep the profit</b><span>after every fee</span></div></div>
+    <div class="flow-spacer"></div>
+    <div class="creator">
+      <span class="cr-by"><i class="gi" data-i="star" data-c="gold" data-s="xs"></i>Created by</span>
+      <b class="cr-name">Engr Ataur Rahman</b>
+      <a class="cr-wa" href="https://wa.me/8801741282813" target="_blank" rel="noopener" title="Chat on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg>WhatsApp <span>+88 01741 282813</span></a>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="scan"><i class="gi" data-i="search" data-c="orange" data-s="sm"></i>Scan</button>
+    <button class="tab" data-tab="results"><i class="gi" data-i="trend" data-c="green" data-s="sm"></i>Results <span class="count" id="resCount">0</span></button>
+    <button class="tab" data-tab="fees"><i class="gi" data-i="calc" data-c="purple" data-s="sm"></i>Fees &amp; Calculator</button>
+    <button class="tab" data-tab="history"><i class="gi" data-i="clock" data-c="gold" data-s="sm"></i>History</button>
+    <button class="tab" data-tab="tools"><i class="gi" data-i="gear" data-c="teal" data-s="sm"></i>Tools</button>
+  </nav>
+</header>
+
+<div class="actionbar">
+  <div class="chips" id="criteriaChips"></div>
+  <div class="actions">
+    <button class="btn3d b-blue" id="btnStart"><i class="gi" data-i="play" data-c="blue" data-s="sm"></i>Start scan</button>
+    <button class="btn3d b-gold" id="btnPause" disabled><i class="gi" data-i="pause" data-c="gold" data-s="sm"></i><span>Pause</span></button>
+    <button class="btn3d b-red" id="btnStop" disabled><i class="gi" data-i="stop" data-c="red" data-s="sm"></i>Stop</button>
+    <button class="btn3d b-green" id="btnExport"><i class="gi" data-i="download" data-c="green" data-s="sm"></i>Export CSV</button>
+  </div>
+</div>
+
+<div class="banner hidden" id="blockedBanner">
+  <i class="gi" data-i="shield" data-c="gold" data-s="lg"></i>
+  <div class="grow"><b id="blockedTitle">Human check needed</b><span id="blockedText"></span><span class="cd" id="blockedCd"></span></div>
+  <div class="row-gap"><button class="btn3d b-slate" id="btnShowBlocked"><i class="gi" data-i="eye" data-c="slate" data-s="sm"></i>Open that tab</button><button class="btn3d b-blue" id="btnResume2"><i class="gi" data-i="play" data-c="blue" data-s="sm"></i>Resume now</button></div>
+</div>
+
+<main>
+<!-- ================= SCAN ================= -->
+<section class="panel active" id="tab-scan">
+  <div class="scan-layout">
+  <div class="scan-left">
+  <div class="quickbar">
+    <div class="qb-title"><i class="gi" data-i="sparkles" data-c="purple" data-s="md"></i><div><b>Quick start</b><span>One click sets every filter — then press Start scan.</span></div></div>
+    <div class="modes" id="modeSeg">
+      <span class="ml">Search mode</span>
+      <label class="mode"><input type="radio" name="smode" value="same" data-k="search.mode"><div><b>Same pack</b><span>Identical item on both sites</span></div></label>
+      <label class="mode"><input type="radio" name="smode" value="split" data-k="search.mode"><div><b>Bulk split</b><span>Sam's multi-pack → sell singles on Walmart</span></div></label>
+      <label class="mode"><input type="radio" name="smode" value="both" data-k="search.mode"><div><b>Both</b><span>Try same pack, then bulk split</span></div></label>
+    </div>
+    <div class="presets" id="presets">
+      <button class="preset" data-p="sheet"><i class="gi" data-i="receipt" data-c="blue" data-s="sm"></i><div><b>Like my order sheet</b><span>Profit $2+ · ROI 30%+ · Walmart $8–$20</span></div></button>
+      <button class="preset" data-p="target"><i class="gi" data-i="target" data-c="green" data-s="sm"></i><div><b>$5+ profit only</b><span>Sam's $5–$10 · Walmart $12–$30</span></div></button>
+      <button class="preset" data-p="explore"><i class="gi" data-i="search" data-c="orange" data-s="sm"></i><div><b>Explore widest</b><span>Profit $1.5+ · most products checked</span></div></button>
+    </div>
+  </div>
+  <div class="grid two-one">
+    <div class="card k-orange">
+      <div class="card-h"><i class="gi" data-i="warehouse" data-c="orange" data-s="lg"></i><div><h2>What to scan on Sam's Club</h2><p>Pick source categories and/or type your own keywords.</p></div><span class="step">STEP 1</span></div>
+      <div class="cat-grid" id="catGrid"></div>
+      <div class="row-gap mt8"><button class="link" id="catAll"><i class="gi" data-i="check" data-c="green" data-s="xs"></i>Select all</button><button class="link" id="catNone"><i class="gi" data-i="x" data-c="red" data-s="xs"></i>Clear</button></div>
+      <label class="fld mt16"><span><i class="gi" data-i="type" data-c="indigo" data-s="xs"></i>Custom keywords <em>(one per line or comma separated — scanned first)</em></span>
+        <textarea data-k="search.customKeywords" rows="2" placeholder="e.g. splenda packets, mccormick, k-cup"></textarea></label>
+      <div class="row-gap mt8 kwtools">
+        <button class="btn3d b-green small" id="btnWinners" type="button"><i class="gi" data-i="trend" data-c="green" data-s="xs"></i><span>More like my winners</span></button>
+        <button class="btn3d b-purple small" id="btnAiIdeas" type="button"><i class="gi" data-i="sparkles" data-c="purple" data-s="xs"></i><span>AI keyword ideas</span></button>
+        <span class="hint" style="margin:0">Fills the keywords box from your profitable history — then press Start scan.</span>
+      </div>
+    </div>
+    <div class="card k-blue">
+      <div class="card-h"><i class="gi" data-i="bolt" data-c="blue" data-s="lg"></i><div><h2>Scan settings</h2><p>Speed vs. safety.</p></div><span class="step">STEP 2</span></div>
+      <div class="fgrid">
+        <label class="fld"><span><i class="gi" data-i="target" data-c="green" data-s="xs"></i>Profitable results wanted</span><input type="number" min="1" data-k="search.resultsTarget"></label>
+        <label class="fld"><span><i class="gi" data-i="layers" data-c="purple" data-s="xs"></i>Pages per keyword</span><input type="number" min="1" max="10" data-k="search.pagesPerKeyword"></label>
+        <label class="fld"><span><i class="gi" data-i="globe" data-c="cyan" data-s="xs"></i>Browsing mode</span><select data-k="search.browseMode">
+          <option value="fetch">Fast — reads pages in the background</option><option value="navigate">Visible — opens every page in a tab</option></select></label>
+        <label class="fld"><span><i class="gi" data-i="clock" data-c="orange" data-s="xs"></i>Pace</span><select data-k="search.speed">
+          <option value="careful">Careful — fewest checks</option><option value="normal">Normal</option><option value="fast">Fast — recommended</option><option value="turbo">Turbo — most human checks</option></select></label>
+        <label class="fld"><span><i class="gi" data-i="layers" data-c="teal" data-s="xs"></i>Parallel Walmart checks</span><select data-k="search.parallel"><option value="1">1 at a time</option><option value="2">2 at a time — recommended</option><option value="3">3 at a time</option><option value="4">4 at a time</option></select></label>
+        <label class="fld"><span><i class="gi" data-i="list" data-c="blue" data-s="xs"></i>Walmart results compared per item</span><input type="number" min="1" max="20" data-k="search.walmartCandidates"></label>
+        <label class="fld"><span><i class="gi" data-i="calendar" data-c="pink" data-s="xs"></i>Skip items checked in last (days)</span><input type="number" min="0" data-k="search.skipSeenDays"></label>
+        <label class="fld"><span><i class="gi" data-i="rocket" data-c="orange" data-s="xs"></i>Search depth</span><select data-k="search.depth"><option value="normal">Normal — keyword pool + search each product</option><option value="quick">Quick — keyword pool only (3–5× faster)</option></select></label>
+        <label class="fld"><span><i class="gi" data-i="layers" data-c="blue" data-s="xs"></i>Walmart pages per keyword (pool)</span><input type="number" min="1" max="5" data-k="search.poolPages"></label>
+      </div>
+      <div class="unattended">
+        <h4><i class="gi" data-i="bolt" data-c="orange" data-s="xs"></i>Speed boosters</h4>
+        <label class="chk"><input type="checkbox" data-k="search.poolSearch"> Match against the keyword's Walmart results first (fewer requests)</label>
+        <label class="chk"><input type="checkbox" data-k="search.skipPrivateLabel"> Skip Member's Mark (Sam's own brand — rarely sold on Walmart)</label>
+      </div>
+      <div class="unattended">
+        <h4><i class="gi" data-i="shield" data-c="teal" data-s="xs"></i>When a "Robot or human?" check appears</h4>
+        <label class="chk"><input type="checkbox" data-k="search.autoResume"> Continue automatically as soon as the check is completed</label>
+        <div class="pair mt8"><label class="fld"><span>If nobody completes it, wait (min) then retry slower</span><input type="number" min="1" max="120" data-k="search.coolDownMin"></label>
+        <label class="fld"><span>Cool-down retries before stopping</span><input type="number" min="0" max="20" data-k="search.coolDownTries"></label></div>
+        <label class="chk"><input type="checkbox" data-k="search.notify"> Desktop notification for checks and when a scan finishes</label>
+      </div>
+      <p class="hint"><i class="gi" data-i="info" data-c="slate" data-s="xs"></i>Repeat searches are cached for 30 minutes and the next Sam's Club page loads while Walmart is checked. Pace slows down automatically after errors. If a site shows a "Robot or human?" check, the scan pauses so you can complete it yourself.</p>
+    </div>
+  </div>
+
+  <details class="card k-green fold" id="filtersFold">
+    <summary class="card-h"><i class="gi" data-i="filter" data-c="green" data-s="lg"></i><div><h2>Product research filters</h2><p>A product must pass every filter to count as profitable. <span class="fold-hint">Click to show / hide</span></p></div><span class="live"><i class="dotlive"></i>LIVE</span><span class="chev">▾</span></summary>
+    <div class="filters">
+      <div class="fbox t-orange"><h3><i class="gi" data-i="cart" data-c="orange" data-s="md"></i><b>01</b> Sam's Club buy cost</h3>
+        <div class="pair"><label class="fld"><span><i class="gi" data-i="dollar" data-c="orange" data-s="xs"></i>Min ($)</span><input type="number" step="0.01" data-k="filters.samsMin"></label><label class="fld"><span><i class="gi" data-i="dollar" data-c="orange" data-s="xs"></i>Max ($)</span><input type="number" step="0.01" data-k="filters.samsMax"></label></div>
+        <label class="chk"><input type="checkbox" data-k="filters.shipOnlyOnSams"><i class="gi" data-i="truck" data-c="orange" data-s="xs"></i> Only items Sam's Club ships</label>
+        <div class="split-only">
+          <p class="hint">Bulk split: Min/Max apply to the cost of <b>one unit</b> (pack price ÷ pieces).</p>
+          <div class="pair mt8"><label class="fld"><span><i class="gi" data-i="hash" data-c="orange" data-s="xs"></i>Pack pieces min</span><input type="number" min="2" data-k="filters.minPack"></label><label class="fld"><span><i class="gi" data-i="hash" data-c="orange" data-s="xs"></i>Pack pieces max</span><input type="number" data-k="filters.maxPack"></label></div>
+          <label class="fld"><span><i class="gi" data-i="dollar" data-c="orange" data-s="xs"></i>Max Sam's pack price ($)</span><input type="number" step="0.01" data-k="filters.samsPackMax"></label>
+        </div>
+      </div>
+      <div class="fbox t-blue"><h3><i class="gi" data-i="tag" data-c="blue" data-s="md"></i><b>02</b> Walmart sell price</h3>
+        <div class="pair"><label class="fld"><span><i class="gi" data-i="dollar" data-c="blue" data-s="xs"></i>Min ($)</span><input type="number" step="0.01" data-k="filters.walmartMin"></label><label class="fld"><span><i class="gi" data-i="dollar" data-c="blue" data-s="xs"></i>Max ($)</span><input type="number" step="0.01" data-k="filters.walmartMax"></label></div>
+        <label class="fld"><span><i class="gi" data-i="weight" data-c="blue" data-s="xs"></i>Max unit weight (lb)</span><input type="number" step="0.1" data-k="filters.maxWeightLb"></label>
+      </div>
+      <div class="fbox t-pink"><h3><i class="gi" data-i="flame" data-c="pink" data-s="md"></i><b>03</b> Walmart demand</h3>
+        <div class="pair"><label class="fld"><span><i class="gi" data-i="star" data-c="gold" data-s="xs"></i>Min reviews</span><input type="number" data-k="filters.minReviews"></label><label class="fld"><span><i class="gi" data-i="star" data-c="gold" data-s="xs"></i>Min rating</span><input type="number" step="0.1" max="5" data-k="filters.minRating"></label></div>
+        <div class="pair"><label class="fld"><span><i class="gi" data-i="chart" data-c="pink" data-s="xs"></i>Min monthly sales</span><input type="number" data-k="filters.minMonthlySales"></label>
+        <label class="fld"><span><i class="gi" data-i="eye" data-c="pink" data-s="xs"></i>If sales not shown</span><select data-k="filters.unknownSales"><option value="flag">Keep &amp; flag</option><option value="drop">Drop</option></select></label></div>
+      </div>
+      <div class="fbox t-purple"><h3><i class="gi" data-i="users" data-c="purple" data-s="md"></i><b>04</b> Walmart competition</h3>
+        <div class="pair"><label class="fld"><span><i class="gi" data-i="users" data-c="purple" data-s="xs"></i>Min sellers</span><input type="number" data-k="filters.minSellers"></label><label class="fld"><span><i class="gi" data-i="users" data-c="purple" data-s="xs"></i>Max sellers</span><input type="number" data-k="filters.maxSellers"></label></div>
+        <label class="chk"><input type="checkbox" data-k="filters.excludeWalmartSeller"><i class="gi" data-i="ban" data-c="red" data-s="xs"></i> Skip if Walmart.com itself sells it</label>
+      </div>
+      <div class="fbox t-teal"><h3><i class="gi" data-i="image" data-c="teal" data-s="md"></i><b>05</b> Product match</h3>
+        <label class="fld"><span><i class="gi" data-i="shield" data-c="teal" data-s="xs"></i>Match mode</span><select data-k="filters.strictness"><option value="smart">Smart — near-identical (~95%) accepted</option><option value="strict">Strict — everything must match</option><option value="loose">Loose — most results, check manually</option></select></label>
+        <div class="pair mt8"><label class="fld"><span><i class="gi" data-i="target" data-c="teal" data-s="xs"></i>Match needed (%)</span><input type="number" min="40" max="100" data-k="filters.matchMin"></label>
+        <label class="fld"><span><i class="gi" data-i="image" data-c="teal" data-s="xs"></i>Picture alike (%)</span><input type="number" min="50" max="100" data-k="filters.imageMatchPct"></label></div>
+        <label class="fld"><span><i class="gi" data-i="check" data-c="teal" data-s="xs"></i>Must agree (of brand · size lb/oz · pieces · picture)</span><select data-k="filters.minAgree"><option value="1">At least 1</option><option value="2">At least 2 — recommended</option><option value="3">At least 3</option><option value="4">All 4</option></select></label>
+        <label class="chk"><input type="checkbox" data-k="filters.requireImageMatch"><i class="gi" data-i="image" data-c="red" data-s="xs"></i> Drop when pictures look different</label>
+      </div>
+      <div class="fbox t-green"><h3><i class="gi" data-i="coins" data-c="green" data-s="md"></i><b>06</b> Minimum profit</h3>
+        <div class="pair"><label class="fld"><span><i class="gi" data-i="dollar" data-c="green" data-s="xs"></i>Net profit ($)</span><input type="number" step="0.01" data-k="filters.minProfit"></label><label class="fld"><span><i class="gi" data-i="percent" data-c="green" data-s="xs"></i>ROI (%)</span><input type="number" data-k="filters.minROI"></label></div>
+        <p class="hint">ROI = net profit ÷ landed Sam's cost. Set 0 to turn a limit off.</p>
+      </div>
+    </div>
+    <label class="fld mt12"><span><i class="gi" data-i="ban" data-c="red" data-s="xs"></i>Exclude titles containing <em>(comma separated)</em></span><input type="text" data-k="filters.excludeWords"></label>
+  </details>
+  <details class="card k-purple fold" id="aiFold">
+    <summary class="card-h"><i class="gi" data-i="sparkles" data-c="purple" data-s="lg"></i><div><h2>AI assistant <span class="beta">BETA</span></h2><p>Claude, ChatGPT, Gemini, Grok or a free model checks unsure matches using titles and pictures. <span class="fold-hint">Click to show / hide</span></p></div><span class="ai-pill" id="aiPill">Off</span><span class="chev">▾</span></summary>
+    <div class="ai-grid">
+      <div class="fbox t-purple">
+        <h3><i class="gi" data-i="link" data-c="purple" data-s="md"></i>Connect an AI</h3>
+        <label class="chk"><input type="checkbox" data-k="ai.enabled"> Use AI during scans</label>
+        <div class="pair mt8">
+          <label class="fld"><span>Main AI</span><select id="aiProvider"></select></label>
+          <label class="fld"><span>Backup AI <em>(if main fails / free limit)</em></span><select id="aiBackup"></select></label>
+        </div>
+        <div class="prov-tabs" id="provTabs"></div>
+        <div class="prov-box" id="provBox"></div>
+        <p class="hint">Keys are saved only in this browser and are never included in settings backups. Free tiers have daily limits — add a backup AI so scans keep going.</p>
+      </div>
+      <div class="fbox t-blue">
+        <h3><i class="gi" data-i="gear" data-c="blue" data-s="md"></i>When to ask the AI</h3>
+        <label class="fld"><span>Checks</span><select data-k="ai.mode">
+          <option value="smart">Smart — unsure matches + final check of profitable ones (recommended)</option>
+          <option value="final">Final check only — fewest calls (best for free tiers)</option>
+          <option value="all">Every matched product — most calls, slowest</option></select></label>
+        <label class="chk"><input type="checkbox" data-k="ai.rewriteSearch"> Ask the AI for better search words when Walmart finds nothing</label>
+        <label class="chk"><input type="checkbox" data-k="ai.useImages"> Send both product pictures with each check</label>
+        <label class="fld mt8"><span>Max AI calls per scan</span><input type="number" min="10" max="5000" data-k="ai.maxCalls"></label>
+        <div class="ai-usage" id="aiUsage">No AI calls yet.</div>
+      </div>
+    </div>
+  </details>
+  <details class="card k-red fold" id="safetyFold" open>
+    <summary class="card-h"><i class="gi" data-i="shield" data-c="red" data-s="lg"></i><div><h2>Listing safety — Walmart policy &amp; brand risk</h2><p>Checks every product for prohibited items, category approvals and brand-complaint risk. <span class="fold-hint">Click to show / hide</span></p></div><span class="chev">▾</span></summary>
+    <div class="safety">
+      <div class="fbox t-red">
+        <h3><i class="gi" data-i="target" data-c="red" data-s="md"></i>Risk you accept</h3>
+        <label class="fld"><span>Highest listing risk to keep</span><select data-k="compliance.maxRisk"><option value="low">Low only — safest</option><option value="medium">Up to Medium — recommended</option><option value="high">Up to High — show everything</option></select></label>
+        <label class="fld mt8"><span>Category needs approval I don't have</span><select data-k="compliance.missingApproval"><option value="flag">Keep &amp; mark Medium risk</option><option value="drop">Treat as High risk</option></select></label>
+        <label class="chk"><input type="checkbox" data-k="compliance.brandSellerRisk"> High risk when the brand itself holds the Walmart listing</label>
+      </div>
+      <div class="fbox t-blue">
+        <h3><i class="gi" data-i="check" data-c="blue" data-s="md"></i>My Walmart approvals</h3>
+        <p class="hint" style="margin-top:0">Tick the categories your Seller Center account is approved for.</p>
+        <div class="appr">
+          <label class="chk"><input type="checkbox" data-k="compliance.approvals.ingestible"> Ingestible (food &amp; drinks)</label>
+          <label class="chk"><input type="checkbox" data-k="compliance.approvals.supplements"> Dietary supplements</label>
+          <label class="chk"><input type="checkbox" data-k="compliance.approvals.topical"> Topical products</label>
+          <label class="chk"><input type="checkbox" data-k="compliance.approvals.beauty"> Beauty &amp; personal care</label>
+          <label class="chk"><input type="checkbox" data-k="compliance.approvals.otc"> OTC drugs</label>
+          <label class="chk"><input type="checkbox" data-k="compliance.approvals.medical"> Medical devices</label>
+          <label class="chk"><input type="checkbox" data-k="compliance.approvals.fragrance"> Fragrance</label>
+          <label class="chk"><input type="checkbox" data-k="compliance.approvals.pet"> Pet food &amp; medicines</label>
+        </div>
+      </div>
+      <div class="fbox t-orange">
+        <h3><i class="gi" data-i="ban" data-c="orange" data-s="md"></i>Brands to avoid</h3>
+        <label class="fld"><span>Never show these brands <em>(one per line or comma separated)</em></span><textarea rows="5" data-k="compliance.avoidBrands" placeholder="e.g. a brand that sent you a complaint"></textarea></label>
+        <p class="hint">Tip: open a product → "Avoid this brand" adds it here in one click.</p>
+      </div>
+    </div>
+  </details>
+
+  </div>
+  <div class="scan-right">
+  <div class="card k-purple progress-card">
+    <div class="prog-head">
+      <div class="prog-label"><i class="gi" data-i="rocket" data-c="purple" data-s="md" id="progRocket"></i><span id="progText">Ready. Press <b>Start scan</b>.</span></div>
+      <span class="eta" id="progEta"></span>
+    </div>
+    <div class="bar"><div id="progBar"></div></div>
+    <div class="stats">
+      <div class="stat s-orange"><i class="gi" data-i="warehouse" data-c="orange" data-s="lg"></i><div><b id="stSams">0</b><span>Sam's Club scanned</span></div></div>
+      <div class="stat s-blue"><i class="gi" data-i="search" data-c="blue" data-s="lg"></i><div><b id="stWm">0</b><span>Walmart checked</span></div></div>
+      <div class="stat s-purple"><i class="gi" data-i="link" data-c="purple" data-s="lg"></i><div><b id="stMatch">0</b><span>Matched</span></div></div>
+      <div class="stat s-green"><i class="gi" data-i="trend" data-c="green" data-s="lg"></i><div><b id="stProfit">0</b><span>Profitable</span></div></div>
+      <div class="stat s-red"><i class="gi" data-i="ban" data-c="red" data-s="lg"></i><div><b id="stDrop">0</b><span>Dropped</span></div></div>
+    </div>
+    <div class="found hidden" id="foundBox"><h4><i class="gi" data-i="trend" data-c="green" data-s="xs"></i>Profitable found this scan <span id="foundN">0</span></h4><ul id="foundList"></ul></div>
+    <div class="reasons hidden" id="reasons"><h4><i class="gi" data-i="chart" data-c="red" data-s="xs"></i>Why products were dropped</h4><div id="reasonBars"></div></div>
+    <div class="feeds">
+      <div class="feed"><div class="feed-h sams"><i class="gi" data-i="warehouse" data-c="blue" data-s="sm"></i>Sam's Club — products scanned</div><ul id="feedSams"></ul></div>
+      <div class="feed"><div class="feed-h wm"><i class="gi" data-i="store" data-c="gold" data-s="sm"></i>Walmart — products checked</div><ul id="feedWm"></ul></div>
+    </div>
+  </div>
+  </div>
+  </div>
+</section>
+
+<!-- ================= RESULTS ================= -->
+<section class="panel" id="tab-results">
+  <div class="card k-green">
+    <div class="res-toolbar">
+      <div class="seg" id="resFilter">
+        <button data-f="pass" class="on"><i class="gi" data-i="trend" data-c="green" data-s="xs"></i>Profitable <span id="cPass">0</span></button>
+        <button data-f="near"><i class="gi" data-i="target" data-c="gold" data-s="xs"></i>Near misses <span id="cNear">0</span></button>
+        <button data-f="split"><i class="gi" data-i="layers" data-c="orange" data-s="xs"></i>Bulk split <span id="cSplit">0</span></button>
+        <button data-f="safe"><i class="gi" data-i="shield" data-c="teal" data-s="xs"></i>Low risk <span id="cSafe">0</span></button>
+        <button data-f="saved"><i class="gi" data-i="bookmark" data-c="pink" data-s="xs"></i>Saved <span id="cSaved">0</span></button>
+        <button data-f="all"><i class="gi" data-i="grid" data-c="blue" data-s="xs"></i>All matched <span id="cAll">0</span></button>
+      </div>
+      <div class="search-wrap"><i class="gi" data-i="search" data-c="indigo" data-s="xs"></i><input type="search" id="resSearch" placeholder="Search title, brand, keyword…"></div>
+      <select id="resSort">
+        <option value="score">Sort: Opportunity score</option>
+        <option value="profit">Sort: Net profit</option>
+        <option value="roi">Sort: ROI</option>
+        <option value="match">Sort: Match %</option>
+        <option value="reviews">Sort: Walmart reviews</option>
+        <option value="sales">Sort: Monthly sales</option>
+        <option value="newest">Sort: Newest</option>
+      </select>
+      <button class="btn3d b-blue small" id="btnExportSheet" title="Columns in the same order as your NBK Trade order sheet"><i class="gi" data-i="download" data-c="blue" data-s="xs"></i><span>Export for order sheet</span></button>
+      <button class="btn3d b-red small" id="btnClearResults"><i class="gi" data-i="trash" data-c="red" data-s="xs"></i><span>Clear results</span></button>
+    </div>
+    <div class="table-wrap">
+      <table class="res">
+        <thead><tr>
+          <th><i class="gi" data-i="box" data-c="orange" data-s="xs"></i>Product</th><th class="num"><i class="gi" data-i="cart" data-c="blue" data-s="xs"></i>Sam's</th><th class="num"><i class="gi" data-i="tag" data-c="gold" data-s="xs"></i>Walmart</th>
+          <th><i class="gi" data-i="receipt" data-c="red" data-s="xs"></i>Fees &amp; costs</th><th class="num"><i class="gi" data-i="coins" data-c="green" data-s="xs"></i>Net profit</th><th><i class="gi" data-i="flame" data-c="pink" data-s="xs"></i>Demand</th><th><i class="gi" data-i="users" data-c="purple" data-s="xs"></i>Competition</th><th><i class="gi" data-i="medal" data-c="gold" data-s="xs"></i>Score</th>
+        </tr></thead>
+        <tbody id="resBody"></tbody>
+      </table>
+      <div class="empty" id="resEmpty"><i class="gi" data-i="search" data-c="indigo" data-s="xl"></i><b>No results yet</b><span>Start a scan — profitable matches appear here as they are found.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= FEES ================= -->
+<section class="panel" id="tab-fees">
+  <div class="card k-blue method-card">
+    <div class="card-h"><i class="gi" data-i="calc" data-c="blue" data-s="lg"></i><div><h2>Profit formula</h2><p>Choose how every product's profit is calculated — the scanner, results and calculator all use this.</p></div></div>
+    <div class="method-grid">
+      <label class="method"><input type="radio" name="method" value="sheet" data-k="costs.method"><div><b>Order-sheet formula</b><span>Same as your NBK Trade sheet</span>
+        <code>Profit = Sale − Source − WFS − Prep − Sale × <input class="inline" type="number" step="0.1" data-k="costs.sheetFeePct">%</code>
+        <code>Prep $<input class="inline" type="number" step="0.01" data-k="costs.sheetPrep"> · ROI = Profit ÷ Source · WFS by weight</code></div></label>
+      <label class="method"><input type="radio" name="method" value="full" data-k="costs.method"><div><b>Full detail</b><span>Walmart category referral fee + inbound, storage, returns and Sam's costs</span>
+        <code>Profit = Sale − Landed cost − Referral − WFS − Inbound − Prep − Storage − Returns</code></div></label>
+    </div>
+  </div>
+  <div class="grid two">
+    <div class="card k-orange">
+      <div class="card-h"><i class="gi" data-i="warehouse" data-c="orange" data-s="lg"></i><div><h2>Sam's Club buy costs</h2><p>Added on top of the shelf price to get your landed cost.</p></div></div>
+      <div class="fgrid">
+        <label class="fld"><span><i class="gi" data-i="receipt" data-c="orange" data-s="xs"></i>Sales tax (%)</span><input type="number" step="0.01" data-k="costs.samsTaxPct"><em class="sub">0 with a tax-exempt resale account</em></label>
+        <label class="fld"><span><i class="gi" data-i="truck" data-c="orange" data-s="xs"></i>Shipping per unit ($)</span><input type="number" step="0.01" data-k="costs.samsShipPerUnit"><em class="sub">Plus members ship most items free</em></label>
+        <label class="fld"><span><i class="gi" data-i="crown" data-c="orange" data-s="xs"></i>Membership cost per unit ($)</span><input type="number" step="0.01" data-k="costs.membershipPerUnit"><em class="sub">Yearly fee ÷ units bought per year</em></label>
+        <label class="fld"><span><i class="gi" data-i="wallet" data-c="orange" data-s="xs"></i>Other buy cost per unit ($)</span><input type="number" step="0.01" data-k="costs.samsOtherPerUnit"></label>
+      </div>
+    </div>
+    <div class="card k-blue only-full">
+      <div class="card-h"><i class="gi" data-i="percent" data-c="blue" data-s="lg"></i><div><h2>Walmart referral fee</h2><p>Charged on the sale price. Tiers re-rate the whole price.</p></div></div>
+      <div class="fgrid">
+        <label class="fld"><span><i class="gi" data-i="gear" data-c="blue" data-s="xs"></i>Mode</span><select data-k="costs.referralMode"><option value="auto">Auto by Walmart category</option><option value="manual">One rate for everything</option></select></label>
+        <label class="fld"><span><i class="gi" data-i="percent" data-c="blue" data-s="xs"></i>Manual rate (%)</span><input type="number" step="0.1" data-k="costs.manualReferralPct"></label>
+      </div>
+      <table class="mini" id="refTable"><thead><tr><th>Category group</th><th>Rate</th><th>Up to price</th><th>Above</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+  <div class="grid two">
+    <div class="card k-indigo">
+      <div class="card-h"><i class="gi" data-i="box" data-c="indigo" data-s="lg"></i><div><h2>WFS fulfillment fee</h2><p>By shipping weight (unit weight rounded up to the next lb).</p></div></div>
+      <div class="fgrid four">
+        <label class="fld"><span><i class="gi" data-i="weight" data-c="indigo" data-s="xs"></i>≤ 1 lb</span><input type="number" step="0.01" data-k="costs.wfs.lb1"></label>
+        <label class="fld"><span><i class="gi" data-i="weight" data-c="indigo" data-s="xs"></i>2 lb</span><input type="number" step="0.01" data-k="costs.wfs.lb2"></label>
+        <label class="fld"><span><i class="gi" data-i="weight" data-c="indigo" data-s="xs"></i>3 lb</span><input type="number" step="0.01" data-k="costs.wfs.lb3"></label>
+        <label class="fld"><span><i class="gi" data-i="weight" data-c="indigo" data-s="xs"></i>4 lb base</span><input type="number" step="0.01" data-k="costs.wfs.lb4"></label>
+        <label class="fld"><span><i class="gi" data-i="trend" data-c="indigo" data-s="xs"></i>+ per lb over 4</span><input type="number" step="0.01" data-k="costs.wfs.perLbOver4"></label>
+        <label class="fld"><span><i class="gi" data-i="box" data-c="indigo" data-s="xs"></i>Packaging (lb)</span><input type="number" step="0.05" data-k="costs.packagingLb"></label>
+        <label class="fld"><span><i class="gi" data-i="info" data-c="indigo" data-s="xs"></i>If weight unknown (lb)</span><input type="number" step="0.1" data-k="costs.fallbackWeightLb"></label>
+      </div>
+      <label class="chk"><input type="checkbox" data-k="costs.lowPriceSurcharge"> Add low-price surcharge of $<input class="inline" type="number" step="0.01" data-k="costs.lowPriceSurchargeAmt"> when the Walmart price is under $<input class="inline" type="number" step="0.01" data-k="costs.lowPriceThreshold"></label>
+      <p class="hint"><i class="gi" data-i="info" data-c="slate" data-s="xs"></i>Fees from Walmart Marketplace Learn (WFS fees guide, 2026). Check that page if Walmart announces changes.</p>
+    </div>
+    <div class="card k-green only-full">
+      <div class="card-h"><i class="gi" data-i="wallet" data-c="green" data-s="lg"></i><div><h2>Per-unit operating costs</h2><p>Small costs that quietly eat profit.</p></div></div>
+      <div class="fgrid">
+        <label class="fld"><span><i class="gi" data-i="truck" data-c="green" data-s="xs"></i>Inbound to WFS ($ per lb)</span><input type="number" step="0.01" data-k="costs.inboundPerLb"></label>
+        <label class="fld"><span><i class="gi" data-i="truck" data-c="green" data-s="xs"></i>Inbound minimum ($)</span><input type="number" step="0.01" data-k="costs.inboundMin"></label>
+        <label class="fld"><span><i class="gi" data-i="tag" data-c="green" data-s="xs"></i>Prep / labeling ($)</span><input type="number" step="0.01" data-k="costs.prepPerUnit"></label>
+        <label class="fld"><span><i class="gi" data-i="warehouse" data-c="green" data-s="xs"></i>WFS storage reserve ($)</span><input type="number" step="0.01" data-k="costs.storagePerUnit"></label>
+        <label class="fld"><span><i class="gi" data-i="refresh" data-c="green" data-s="xs"></i>Returns reserve (% of price)</span><input type="number" step="0.1" data-k="costs.returnPct"></label>
+        <label class="fld"><span><i class="gi" data-i="wallet" data-c="green" data-s="xs"></i>Other per unit ($)</span><input type="number" step="0.01" data-k="costs.otherPerUnit"></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card k-purple calc">
+    <div class="card-h"><i class="gi" data-i="calc" data-c="purple" data-s="lg"></i><div><h2>Profit calculator</h2><p>Uses exactly the same fees and targets as the scanner.</p></div></div>
+    <div class="fgrid five">
+      <label class="fld"><span><i class="gi" data-i="cart" data-c="orange" data-s="xs"></i>Sam's Club price ($)</span><input type="number" step="0.01" id="cBuy" value="7.50"></label>
+      <label class="fld"><span><i class="gi" data-i="tag" data-c="blue" data-s="xs"></i>Walmart price ($)</span><input type="number" step="0.01" id="cSell" value="24.00"></label>
+      <label class="fld"><span><i class="gi" data-i="weight" data-c="indigo" data-s="xs"></i>Unit weight (lb)</span><input type="number" step="0.05" id="cWt" value="0.8"></label>
+      <label class="fld"><span><i class="gi" data-i="grid" data-c="teal" data-s="xs"></i>Category</span><select id="cGroup"></select></label>
+      <label class="fld"><span><i class="gi" data-i="hash" data-c="pink" data-s="xs"></i>Units to buy</span><input type="number" id="cQty" value="24"></label>
+    </div>
+    <div id="calcOut"></div>
+  </div>
+</section>
+
+<!-- ================= HISTORY ================= -->
+<section class="panel" id="tab-history">
+  <div class="card k-gold">
+    <div class="card-h"><i class="gi" data-i="clock" data-c="gold" data-s="lg"></i><div><h2>History</h2><p>Every scan you ran and every product that was checked — with links to Sam's Club and Walmart.</p></div></div>
+    <div class="res-toolbar">
+      <div class="seg" id="histSeg">
+        <button data-h="scans" class="on"><i class="gi" data-i="list" data-c="blue" data-s="xs"></i>Scans <span id="hScans">0</span></button>
+        <button data-h="profit"><i class="gi" data-i="trend" data-c="green" data-s="xs"></i>Profitable <span id="hProfit">0</span></button>
+        <button data-h="checked"><i class="gi" data-i="grid" data-c="purple" data-s="xs"></i>All checked <span id="hChecked">0</span></button>
+      </div>
+      <div class="search-wrap"><i class="gi" data-i="search" data-c="indigo" data-s="xs"></i><input type="search" id="histSearch" placeholder="Search product, keyword, reason…"></div>
+      <button class="btn3d b-blue small" id="btnHistExport"><i class="gi" data-i="download" data-c="blue" data-s="xs"></i><span>Export</span></button>
+      <button class="btn3d b-red small" id="btnHistClear"><i class="gi" data-i="trash" data-c="red" data-s="xs"></i><span>Clear history</span></button>
+    </div>
+    <div id="histBody"></div>
+  </div>
+</section>
+
+<!-- ================= TOOLS ================= -->
+<section class="panel" id="tab-tools">
+  <div class="grid two">
+    <div class="card k-blue desktop-only">
+      <div class="card-h"><i class="gi" data-i="globe" data-c="blue" data-s="lg"></i><div><h2>Built-in browsers — sign in once</h2><p>The app has its own Sam's Club and Walmart browser. Sign in here once; the login is remembered.</p></div></div>
+      <div class="row-gap"><button class="btn3d b-blue" data-open-site="sams"><i class="gi" data-i="warehouse" data-c="blue" data-s="sm"></i>Open Sam's Club</button>
+      <button class="btn3d b-gold" data-open-site="walmart"><i class="gi" data-i="store" data-c="gold" data-s="sm"></i>Open Walmart</button></div>
+      <p class="hint">During a scan these browsers work hidden. If a "Robot or human?" check appears, the browser window pops up in front of you — complete it there and the scan continues by itself.</p>
+    </div>
+    <div class="card k-teal">
+      <div class="card-h"><i class="gi" data-i="shield" data-c="teal" data-s="lg"></i><div><h2>System check</h2><p>Opens both sites and confirms the finder can read products.</p></div></div>
+      <button class="btn3d b-blue" id="btnCheck"><i class="gi" data-i="check" data-c="blue" data-s="sm"></i>Run system check</button>
+      <ul class="checklist" id="checkOut"></ul>
+    </div>
+    <div class="card k-orange">
+      <div class="card-h"><i class="gi" data-i="refresh" data-c="orange" data-s="lg"></i><div><h2>Settings &amp; data</h2><p>Back up, move to another computer, or start fresh.</p></div></div>
+      <div class="btn-col">
+        <button class="btn3d b-slate" id="btnBackup"><i class="gi" data-i="download" data-c="blue" data-s="sm"></i>Back up settings</button>
+        <label class="btn3d b-slate" for="restoreFile"><i class="gi" data-i="upload" data-c="green" data-s="sm"></i>Restore settings…</label><input type="file" id="restoreFile" accept=".json" hidden>
+        <button class="btn3d b-slate" id="btnClearSeen"><i class="gi" data-i="clock" data-c="orange" data-s="sm"></i><span>Forget checked-item history (<span id="seenCount">0</span>)</span></button>
+        <button class="btn3d b-red" id="btnReset"><i class="gi" data-i="refresh" data-c="red" data-s="sm"></i><span>Reset all settings to defaults</span></button>
+      </div>
+      <details class="adv mt16"><summary><i class="gi" data-i="gear" data-c="slate" data-s="xs"></i>Advanced — page addresses</summary>
+        <p class="hint">Only change these if Sam's Club or Walmart changes their website addresses. Use {q}, {page} and {id}.</p>
+        <label class="fld"><span>Sam's Club search</span><input type="text" data-k="advanced.samsSearchUrl"></label>
+        <label class="fld"><span>Walmart search</span><input type="text" data-k="advanced.walmartSearchUrl"></label>
+        <label class="fld"><span>Walmart item</span><input type="text" data-k="advanced.walmartItemUrl"></label>
+      </details>
+    </div>
+  </div>
+  <div class="card k-indigo">
+    <div class="card-h"><i class="gi" data-i="list" data-c="indigo" data-s="lg"></i><div><h2>Activity log</h2><p>Everything the scanner did, newest first.</p></div><button class="btn3d b-slate small" id="btnClearLog"><i class="gi" data-i="trash" data-c="red" data-s="xs"></i>Clear</button></div>
+    <ul class="log" id="logList"></ul>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <i class="gi" data-i="info" data-c="slate" data-s="xs"></i>
+  Profit figures are planning estimates based on your settings. Before buying, open both links and confirm it is the same product, the same size and piece count, current prices, your Walmart category fee, and any brand or category approval you need.
+</footer>
+
+<aside class="drawer" id="drawer" aria-hidden="true"><div class="drawer-bg" data-close></div><div class="drawer-panel"><button class="x" data-close aria-label="Close">×</button><div id="drawerBody"></div></div></aside>
+<div class="toast" id="toast"></div>
+
+<script src="js/config.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/platform.js"></script>
+<script src="js/fees.js"></script>
+<script src="js/match.js"></script>
+<script src="js/risk.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

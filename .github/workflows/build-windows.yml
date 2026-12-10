@@ -1,0 +1,32 @@
+name: Build Windows app
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npx electron-builder --win nsis portable --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Self-test the built app
+        shell: pwsh
+        run: |
+          $env:SWF_SMOKE = "1"
+          $env:SWF_SMOKE_OUT = "$PWD\smoke.json"
+          $exe = Get-ChildItem "dist\win-unpacked\*.exe" | Select-Object -First 1
+          $p = Start-Process -FilePath $exe.FullName -PassThru -Wait
+          Get-Content smoke.json
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-app
+          path: |
+            dist/*.exe
+            smoke.json
