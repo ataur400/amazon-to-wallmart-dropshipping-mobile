@@ -11,6 +11,7 @@
   function chromePlatform() {
     let groupId = null;
     let scanWin = null;
+    let showing = false;   // the scan window is up because a check is shown to the person
     const exec = (opts, ms = 45000) => Promise.race([chrome.scripting.executeScript(opts), new Promise((_, rej) => setTimeout(() => rej(new Error('Page script timed out')), ms))]);
     const waitComplete = (tabId, timeout) => new Promise((resolve) => {
       let done = false, sawLoading = false;
@@ -38,8 +39,10 @@
           if (!win) {
             win = await chrome.windows.create({ url: HOME[siteOf(key)], focused: false, state: 'minimized' });
             scanWin = win.id;
+            try { await chrome.windows.update(scanWin, { state: 'minimized' }); } catch (e) { /* ignore */ }
             tab = (win.tabs || [])[0] || (await chrome.tabs.query({ windowId: win.id }))[0];
           } else tab = await chrome.tabs.create({ url: HOME[siteOf(key)], active: false, windowId: scanWin });
+          try { const w2 = await chrome.windows.get(scanWin); if (w2.state !== 'minimized' && !showing) await chrome.windows.update(scanWin, { state: 'minimized' }); } catch (e) { /* ignore */ }
         } else {
           const me = await chrome.tabs.getCurrent();
           tab = await chrome.tabs.create({ url: HOME[siteOf(key)], active: false, windowId: me ? me.windowId : undefined, index: me ? me.index + 1 : undefined });
@@ -51,6 +54,7 @@
           else await chrome.tabs.group({ tabIds: [tab.id], groupId });
         } catch (e) { /* optional */ }
         await waitComplete(tab.id, 40000);
+        if (hidden && !showing && scanWin !== null) { try { await chrome.windows.update(scanWin, { state: 'minimized' }); } catch (e) { /* ignore */ } }
         return tab.id;
       },
       async navigate(h, url) { await chrome.tabs.update(h, { url }); return waitComplete(h, 40000); },
@@ -59,9 +63,9 @@
         const [r] = await exec({ target: { tabId: h }, func: (n, a) => globalThis[n](...a), args: [fnName, args] });
         return r && r.result;
       },
-      async show(h) { try { const t = await chrome.tabs.get(h); await chrome.tabs.update(h, { active: true }); await chrome.windows.update(t.windowId, { state: 'normal', focused: true, drawAttention: true }); } catch (e) { /* ignore */ } },
-      async hide(h) { try { const t = await chrome.tabs.get(h); if (t.windowId === scanWin) await chrome.windows.update(scanWin, { state: 'minimized' }); } catch (e) { /* ignore */ } },
-      async showAll() { if (scanWin !== null) { try { await chrome.windows.update(scanWin, { state: 'normal', focused: true }); } catch (e) { scanWin = null; } } },
+      async show(h) { showing = true; try { const t = await chrome.tabs.get(h); await chrome.tabs.update(h, { active: true }); await chrome.windows.update(t.windowId, { state: 'normal', focused: true, drawAttention: true }); } catch (e) { /* ignore */ } },
+      async hide(h) { showing = false; try { const t = await chrome.tabs.get(h); if (t.windowId === scanWin) await chrome.windows.update(scanWin, { state: 'minimized' }); } catch (e) { /* ignore */ } },
+      async showAll() { showing = true; if (scanWin !== null) { try { await chrome.windows.update(scanWin, { state: 'normal', focused: true }); } catch (e) { scanWin = null; } } },
       async close(h) { try { await chrome.tabs.remove(h); } catch (e) { /* gone */ } },
       notify(title, message) { try { chrome.notifications.create('', { type: 'basic', iconUrl: 'icons/icon128.png', title, message, priority: 2 }); } catch (e) { /* optional */ } },
       async keepAwake() { try { const me = await chrome.tabs.getCurrent(); if (me) await chrome.tabs.update(me.id, { autoDiscardable: false }); } catch (e) { /* ignore */ } },

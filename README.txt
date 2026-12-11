@@ -1,4 +1,4 @@
-SW PRODUCT FINDER — DESKTOP APP (v7.3.0)
+SW PRODUCT FINDER — DESKTOP APP (v7.4.0)
 Sam's Club -> Walmart product finder. Created by Engr Ataur Rahman · WhatsApp +88 01741 282813
 =====================================================================================
 
@@ -14,8 +14,8 @@ ONE-TIME SETUP (Windows)
 2. Unzip this folder somewhere permanent, e.g. Documents\SW-Product-Finder.
 3. Double-click BUILD-WINDOWS.bat. It downloads the build tools (a few minutes the first time)
    and creates the app in the "dist" folder:
-     - "SW Product Finder Setup 7.3.0.exe"  -> installer (desktop + Start-menu shortcuts)
-     - "SW-Product-Finder-7.3.0-portable.exe" -> runs without installing
+     - "SW Product Finder Setup 7.4.0.exe"  -> installer (desktop + Start-menu shortcuts)
+     - "SW-Product-Finder-7.4.0-portable.exe" -> runs without installing
 4. Windows may say "Windows protected your PC" because the app is not code-signed.
    Click "More info" -> "Run anyway". (A code-signing certificate removes this message.)
 
@@ -28,11 +28,11 @@ FIRST RUN
 3. Scan tab -> choose a Quick start preset -> Start scan.
 
 HUMAN CHECKS ("Robot or human?")
-The built-in browsers work hidden during a scan. When a site shows a human check, that browser
-window pops up in front of you (with a desktop notification and a flashing taskbar icon).
-Complete the check there; the window hides again and the scan continues by itself. The app
-never solves these checks automatically. If nobody completes it, the cool-down settings apply.
-"Browsers" button in the header shows the hidden browsers at any time.
+Hands-free (default): the app closes the check page within 10 seconds, takes a short break
+(5 min, longer each time), opens a fresh tab and continues with the same product, slower from
+then on. After 6 breaks in a row it stops; results are saved and the next scan continues.
+"Show it to me": the browser window pops up with a notification; complete the check and the
+scan continues. The app never solves or bypasses these checks.
 
 MAC
 Run "npm install" then "npm run build-mac" in this folder (Terminal).

@@ -2,8 +2,8 @@
 (function (g) {
   'use strict';
 
-  const VERSION = '7.3.0';
-  const SETTINGS_VERSION = 9;
+  const VERSION = '7.4.0';
+  const SETTINGS_VERSION = 10;
 
   // Source categories: each one is a set of Sam's Club search keywords plus the
   // Walmart referral group used when Walmart's own category can't be read.
@@ -82,6 +82,9 @@
       notify: true,
       walmartCandidates: 8,
       poolPages: 2,             // Walmart result pages loaded per keyword for the fast keyword pool
+      onCheck: 'auto',          // auto = hands-free (close the check, short break, continue) | ask = show it to me
+      breakMin: 5,              // first hands-free break in minutes (grows 1.6× each time, max 60)
+      maxBreaks: 6,             // hands-free breaks in a row before the scan stops
       hiddenScan: true,         // Chrome: helper tabs in a minimized window (pops up only for human checks)
       dualChannel: false,       // Desktop: two separate Walmart browser profiles in parallel
       cacheHours: 12,           // reuse Walmart pages read in the last N hours (also across scans) — much faster repeat scans
@@ -233,6 +236,12 @@
       if (saved.search.hiddenScan === undefined) saved.search.hiddenScan = true;
       if (saved.search.dualChannel === undefined) saved.search.dualChannel = false;
       if (!saved.schedule) saved.schedule = { enabled: false, time: '02:00', lastRun: '' };
+    }
+    if (v < 10) {
+      saved.search = saved.search || {};
+      saved.search.onCheck = 'auto';
+      if (!saved.search.breakMin) saved.search.breakMin = 5;
+      if (!saved.search.maxBreaks) saved.search.maxBreaks = 6;
     }
     if (saved.filters && saved.filters.strictness === 'balanced') saved.filters.strictness = 'smart';
     saved._v = SETTINGS_VERSION;

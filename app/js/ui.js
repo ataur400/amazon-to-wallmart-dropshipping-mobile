@@ -198,6 +198,7 @@
     const pill = $('#statePill');
     pill.className = 'pill ' + s;
     $('#stateText').textContent = { idle: 'Ready', running: 'Scanning', paused: 'Paused', stopping: 'Stopping' }[s];
+    if (s === 'paused') setTimeout(() => { if (engine.breakUntil) $('#stateText').textContent = 'Short break — continues ' + new Date(engine.breakUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }, 50);
     $('#btnStart').disabled = s !== 'idle';
     $('#btnPause').disabled = s === 'idle' || s === 'stopping';
     $('#btnPause span').textContent = s === 'paused' ? 'Resume' : 'Pause';
@@ -827,7 +828,7 @@
     hist = d.swf_hist && d.swf_hist.runs ? d.swf_hist : { runs: [], checks: [] };
     const oldV = d.swf_settings ? d.swf_settings._v || 1 : SWF.SETTINGS_VERSION;
     S = SWF.deepMerge(SWF.DEFAULT_SETTINGS, SWF.migrate(d.swf_settings) || {});
-    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — All-in-one search, hidden background scanning, dual channel (desktop), daily auto-scan'), 600); }
+    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — hands-free human checks: closed automatically, short break, then continues by itself'), 600); }
     SWF.Icons.hydrate(document);
     results = d.swf_results || {};
     seen = d.swf_seen || {};

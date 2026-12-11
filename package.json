@@ -1,7 +1,7 @@
 {
   "name": "sams-walmart-finder",
   "productName": "SW Product Finder",
-  "version": "7.3.0",
+  "version": "7.4.0",
   "description": "Sam's Club to Walmart Product Finder \u2014 desktop app. Created by Engr Ataur Rahman (WhatsApp +88 01741 282813).",
   "author": "Engr Ataur Rahman",
   "main": "main.js",

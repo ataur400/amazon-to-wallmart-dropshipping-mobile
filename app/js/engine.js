@@ -35,6 +35,7 @@
       this.pace = { sams: 1, walmart: 1, walmartB: 1 };
       this.last = { sams: 0, walmart: 0, walmartB: 0 };
       this.down = {};
+      this.floor = {};
             this.stats = this.freshStats();
     }
 
@@ -68,6 +69,21 @@
     async watchChannel(ch, tabId, gk) {
       const S = this.h.getSettings().search;
       const label = ch === 'B' ? 'Walmart channel 2' : 'Walmart channel 1';
+      if (S.onCheck === 'auto') {
+        this.floor[gk] = Math.min(3, (this.floor[gk] || 1) + 0.5);
+        this.log(`${label} showed a "Robot or human?" check — closing it in 10 s; the other channel keeps scanning.`, 'warn');
+        await sleep(10000);
+        try { await SWF.Platform.close(tabId); } catch (e) { /* ignore */ }
+        for (const k of Object.keys(this.tabs)) if (this.tabs[k] === tabId) this.tabs[k] = null;
+        this.chBreaks = (this.chBreaks || 0) + 1;
+        const mins = Math.min(60, (Math.max(1, Number(S.breakMin) || 5)) * Math.pow(1.6, this.chBreaks - 1));
+        const until = Date.now() + mins * 60000;
+        while (Date.now() < until && this.state !== 'stopping' && this.state !== 'idle') await sleep(5000);
+        this.pace[gk] = Math.max(this.pace[gk], (this.floor[gk] || 1) + 0.5);
+        this.log(`${label} is back after a ${Math.round(mins)}-minute break.`, 'ok');
+        this.down[ch] = false;
+        return;
+      }
       this.log(`${label} is showing a "Robot or human?" check — scanning continues on the other channel. Complete the check in the window that opened.`, 'warn');
       if (S.notify) this.notify(`${label} needs a human check`, 'The scan keeps running on the other channel. Complete the check in the window that just opened.');
       try { await SWF.Platform.show(tabId); } catch (e) { /* ignore */ }
@@ -182,7 +198,7 @@
       }
       // Smooth run: speed up a little (never below 85% of the chosen speed); any problem slows down again.
       this.okStreak = (this.okStreak || 0) + 1;
-      this.pace[gk] = Math.max(this.okStreak > 25 ? 0.85 : 1, this.pace[gk] * 0.9);
+      this.pace[gk] = Math.max(this.floor[gk] || (this.okStreak > 25 ? 0.85 : 1), this.pace[gk] * 0.9);
       this.coolTries = 0;
       this.cache.set(url, { t: Date.now(), res, kind });
       if (this.cache.size > 3000) this.cache.delete(this.cache.keys().next().value);
@@ -222,9 +238,54 @@
     // While paused we watch the tab: as soon as the check is gone (completed by a person, or it
     // cleared by itself) the scan resumes on its own. If nobody completes it, we wait a cool-down
     // period and retry at a slower pace; after the last retry the scan stops and keeps all results.
+    // Hands-free: close the page that shows the check, take a break (Walmart is asking us to slow down),
+    // then open a fresh tab and continue with the very same product. Never solves or bypasses the check.
+    async handsFree(site, tabId, url, key) {
+      const S = this.h.getSettings().search;
+      const name = site === 'sams' ? "Sam's Club" : 'Walmart';
+      this.coolTries = (this.coolTries || 0) + 1;                 // consecutive, reset by any success
+      const n = this.coolTries;
+      this.urlTries[url] = (this.urlTries[url] || 0) + 1;
+      this.stats.breaks = (this.stats.breaks || 0) + 1;
+      const maxBreaks = Math.max(1, Number(S.maxBreaks) || 6);
+      // Prevention: every check permanently slows this site for the rest of the scan.
+      this.floor[site] = Math.min(3, (this.floor[site] || 1) + 0.5);
+      this.pace[site] = Math.max(this.pace[site], this.floor[site] + 0.5);
+      this.okStreak = 0;
+      this.log(`${name} showed a "Robot or human?" check — closing it in 10 s (hands-free mode).`, 'warn');
+      await sleep(10000);
+      try { await SWF.Platform.close(tabId); } catch (e) { /* already closed */ }
+      for (const k of Object.keys(this.tabs)) if (this.tabs[k] === tabId) this.tabs[k] = null;
+      if (n > maxBreaks) {
+        this.log(`${name} kept asking after ${maxBreaks} breaks — stopping for now. All results are saved; start again later and it continues where it stopped.`, 'error');
+        if (S.notify) this.notify('Scan stopped', `${name} kept asking for human checks. Try again in an hour or two.`);
+        this.stop();
+        return false;
+      }
+      if (this.urlTries[url] > 2) {
+        this.log('Skipping one product — its Walmart page kept showing the check.', 'warn');
+        return 'skip';
+      }
+      const mins = Math.min(60, (Math.max(1, Number(S.breakMin) || 5)) * Math.pow(1.6, n - 1));
+      const until = Date.now() + mins * 60000;
+      this.log(`Taking a ${Math.round(mins)}-minute break (${n}/${maxBreaks}), then continuing with the same product at a slower pace. Press Resume to continue now.`, 'warn');
+      if (S.notify && n === 1) this.notify(`${name} asked for a human check`, `Closed it automatically. Continuing by itself in ${Math.round(mins)} min.`);
+      this.humanWait = true;
+      this.breakUntil = until;
+      this.setState('paused');
+      while (this.state === 'paused' && Date.now() < until) {
+        await new Promise((r) => { this.waiters.push(r); sleep(5000).then(r); });
+      }
+      this.humanWait = false; this.breakUntil = 0;
+      this.coolTries = n;                                          // keep counting until a page after the break works
+      if (this.state === 'paused') { this.log('Break over — opening a fresh tab and continuing.', 'ok'); this.resume(); }
+      return this.state !== 'stopping';
+    }
+
     async waitForHuman(site, tabId, url) {
       if (this.state === 'paused' && this.humanWait) { await this.checkpoint(); return this.state !== 'stopping'; }
       const S = this.h.getSettings().search;
+      if (S.onCheck === 'auto') return this.handsFree(site, tabId, url);
       this.humanWait = true;
       const name = site === 'sams' ? "Sam's Club" : 'Walmart';
       this.blockCount = (this.blockCount || 0) + 1;
@@ -334,6 +395,7 @@
       this.pace = { sams: 1, walmart: 1, walmartB: 1 };
       this.last = { sams: 0, walmart: 0, walmartB: 0 };
       this.down = {};
+      this.floor = {};
       this.setState('running');
       this.beat();
       this.aiCalls = 0; this.aiStopLogged = false; this.aiErrCount = 0; SWF.AI.reset();

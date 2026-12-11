@@ -594,3 +594,6 @@ body.is-desktop .card.desktop-only{display:block!important}
 body.is-desktop .chrome-only{display:none!important}
 .unattended.u-hl{border:1px solid rgba(124,58,237,.22);background:linear-gradient(180deg,rgba(245,243,255,.8),rgba(255,255,255,.6))}
 .dnote{font-size:11.5px;color:var(--mut,#64748b);margin:6px 0 2px 26px;line-height:1.45}
+
+body:has(input[name=oncheck][value=auto]:checked) .oc-ask{display:none}
+body:has(input[name=oncheck][value=ask]:checked) .oc-auto{display:none}

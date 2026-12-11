@@ -134,9 +134,14 @@
       </div>
       <div class="unattended">
         <h4><i class="gi" data-i="shield" data-c="teal" data-s="xs"></i>When a "Robot or human?" check appears</h4>
-        <label class="chk"><input type="checkbox" data-k="search.autoResume"> Continue automatically as soon as the check is completed</label>
+        <label class="mode m-all mt8"><input type="radio" name="oncheck" value="auto" data-k="search.onCheck"><div><b>Hands-free <em class="best">Recommended</em></b><span>Closes the check page within 10 s, takes a short break, then opens a fresh tab and continues with the same product — slower from then on so checks come less often</span></div></label>
+        <label class="mode mt8"><input type="radio" name="oncheck" value="ask" data-k="search.onCheck"><div><b>Show it to me</b><span>The page pops up with a notification; I complete the check and the scan continues</span></div></label>
+        <div class="pair mt8 oc-auto"><label class="fld"><span>First break (minutes, grows each time)</span><input type="number" min="1" max="60" data-k="search.breakMin"></label>
+        <label class="fld"><span>Breaks before stopping</span><input type="number" min="1" max="20" data-k="search.maxBreaks"></label></div>
+        <div class="oc-ask">
+        <label class="chk mt8"><input type="checkbox" data-k="search.autoResume"> Continue automatically as soon as the check is completed</label>
         <div class="pair mt8"><label class="fld"><span>If nobody completes it, wait (min) then retry slower</span><input type="number" min="1" max="120" data-k="search.coolDownMin"></label>
-        <label class="fld"><span>Cool-down retries before stopping</span><input type="number" min="0" max="20" data-k="search.coolDownTries"></label></div>
+        <label class="fld"><span>Cool-down retries before stopping</span><input type="number" min="0" max="20" data-k="search.coolDownTries"></label></div></div>
         <label class="chk"><input type="checkbox" data-k="search.notify"> Desktop notification for checks and when a scan finishes</label>
       </div>
       <p class="hint"><i class="gi" data-i="info" data-c="slate" data-s="xs"></i>Walmart pages are reused for the hours you choose (also in later scans) and the next Sam's Club page loads while Walmart is checked. Pace slows down automatically after errors. If a site shows a "Robot or human?" check, the scan pauses so you can complete it yourself.</p>
