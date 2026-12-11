@@ -2,8 +2,8 @@
 (function (g) {
   'use strict';
 
-  const VERSION = '7.2.0';
-  const SETTINGS_VERSION = 8;
+  const VERSION = '7.3.0';
+  const SETTINGS_VERSION = 9;
 
   // Source categories: each one is a set of Sam's Club search keywords plus the
   // Walmart referral group used when Walmart's own category can't be read.
@@ -82,6 +82,8 @@
       notify: true,
       walmartCandidates: 8,
       poolPages: 2,             // Walmart result pages loaded per keyword for the fast keyword pool
+      hiddenScan: true,         // Chrome: helper tabs in a minimized window (pops up only for human checks)
+      dualChannel: false,       // Desktop: two separate Walmart browser profiles in parallel
       cacheHours: 12,           // reuse Walmart pages read in the last N hours (also across scans) — much faster repeat scans
       depth: 'normal'           // normal (pool + per-product search) | quick (keyword pool only — fastest)
     },
@@ -123,6 +125,7 @@
       useImages: true,
       maxCalls: 300
     },
+    schedule: { enabled: false, time: '02:00', lastRun: '' },
     compliance: {
       maxRisk: 'medium',        // low | medium | high — products above this listing risk are dropped
       missingApproval: 'flag',  // flag (medium risk) | drop (high risk) when a category needs Walmart pre-approval you don't have
@@ -224,6 +227,12 @@
       if (saved.compliance.watchBrands === undefined) saved.compliance.watchBrands = WATCH_BRANDS;
       saved.search = saved.search || {};
       if (!saved.search.cacheHours) saved.search.cacheHours = 12;
+    }
+    if (v < 9) {
+      saved.search = saved.search || {};
+      if (saved.search.hiddenScan === undefined) saved.search.hiddenScan = true;
+      if (saved.search.dualChannel === undefined) saved.search.dualChannel = false;
+      if (!saved.schedule) saved.schedule = { enabled: false, time: '02:00', lastRun: '' };
     }
     if (saved.filters && saved.filters.strictness === 'balanced') saved.filters.strictness = 'smart';
     saved._v = SETTINGS_VERSION;

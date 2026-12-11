@@ -32,8 +32,9 @@
       this.urlTries = {};
       this.pools = {};
       this.groupId = null;
-      this.pace = { sams: 1, walmart: 1 };
-      this.last = { sams: 0, walmart: 0 };
+      this.pace = { sams: 1, walmart: 1, walmartB: 1 };
+      this.last = { sams: 0, walmart: 0, walmartB: 0 };
+      this.down = {};
             this.stats = this.freshStats();
     }
 
@@ -46,9 +47,42 @@
 
     // ---------- tab plumbing ----------
     // ---------- tab plumbing ----------
-    tabKey(site, worker) {
+    tabKey(site, worker, ch) {
       const mode = this.h.getSettings().search.browseMode;
-      return site === 'walmart' && mode === 'navigate' ? 'walmart' + (worker || 0) : site === 'walmart' ? 'walmart0' : site;
+      const base = ch === 'B' ? 'walmartB' : 'walmart';
+      return site === 'walmart' && mode === 'navigate' ? base + (worker || 0) : site === 'walmart' ? base + '0' : site;
+    }
+
+    // Dual channel (desktop app): Walmart is read through two separate browser profiles, each with its
+    // own pace. Twice the Walmart speed, and if one channel gets a human check the other keeps scanning.
+    dualOn() { return !!(SWF.isDesktop && this.h.getSettings().search.dualChannel); }
+    pickChannel(worker, force) {
+      if (force) return force;
+      if (!this.dualOn()) return 'A';
+      const pref = (worker || 0) % 2 ? 'B' : 'A', other = pref === 'A' ? 'B' : 'A';
+      return this.down[pref] && !this.down[other] ? other : pref;
+    }
+
+    // A channel showed a human check while the other channel still works: keep scanning on the other one,
+    // pop this window up for the person, and bring the channel back as soon as the check is completed.
+    async watchChannel(ch, tabId, gk) {
+      const S = this.h.getSettings().search;
+      const label = ch === 'B' ? 'Walmart channel 2' : 'Walmart channel 1';
+      this.log(`${label} is showing a "Robot or human?" check — scanning continues on the other channel. Complete the check in the window that opened.`, 'warn');
+      if (S.notify) this.notify(`${label} needs a human check`, 'The scan keeps running on the other channel. Complete the check in the window that just opened.');
+      try { await SWF.Platform.show(tabId); } catch (e) { /* ignore */ }
+      const started = Date.now();
+      const coolMs = Math.max(1, Number(S.coolDownMin) || 10) * 60000;
+      while (this.down[ch] && this.state !== 'stopping' && this.state !== 'idle') {
+        await sleep(3000);
+        let st = null;
+        try { st = await withTimeout(SWF.Platform.call(tabId, '__swfIsBlocked', []), 15000, 'Page script'); } catch (e) { st = null; }
+        if (st && !st.blocked && st.hasData) { this.log(`${label}: check completed — channel back in use.`, 'ok'); break; }
+        if (Date.now() - started > coolMs) { this.log(`${label}: nobody completed the check — trying it again at a slower pace.`, 'warn'); break; }
+      }
+      try { if (SWF.Platform.hide) await SWF.Platform.hide(tabId); } catch (e) { /* ignore */ }
+      this.pace[gk] = Math.max(this.pace[gk], 2);
+      this.down[ch] = false;
     }
 
     async ensureTab(key) {
@@ -84,16 +118,18 @@
     }
 
     // Load a page and read it. Uses a short-lived cache, handles human checks and retries.
-    async page(site, url, kind, wantedId, attempt = 1, worker = 0) {
+    async page(site, url, kind, wantedId, attempt = 1, worker = 0, force = null) {
       this.beat();
       const hit = this.cache.get(url);
       if (hit && Date.now() - hit.t < this.cacheTtl(kind)) { this.stats.cacheHits = (this.stats.cacheHits || 0) + 1; return hit.res; }
       await this.checkpoint();
       if (this.state === 'stopping') return null;
-      await this.pace_(site);
+      const ch = site === 'walmart' ? this.pickChannel(worker, force) : 'A';
+      const gk = site === 'walmart' && ch === 'B' ? 'walmartB' : site;   // pace gate of this channel
+      await this.pace_(gk);
       await this.checkpoint();
       if (this.state === 'stopping') return null;
-      const key = this.tabKey(site, worker);
+      const key = this.tabKey(site, worker, ch);
       const tabId = await this.ensureTab(key);
       const mode = this.h.getSettings().search.browseMode;
       let res;
@@ -124,14 +160,21 @@
 
       if (res && res.blocked) {
         this.okStreak = 0;
-        this.pace[site] = Math.min(4, this.pace[site] * 1.8);
-        const ok = await this.waitForHuman(site, tabId, url);
+        this.pace[gk] = Math.min(4, this.pace[gk] * 1.8);
+        const other = ch === 'A' ? 'B' : 'A';
+        if (site === 'walmart' && this.dualOn() && !this.down[other]) {
+          if (!this.down[ch]) { this.down[ch] = true; this.watchChannel(ch, tabId, gk); }
+          this.stats.channelSwitches = (this.stats.channelSwitches || 0) + 1;
+          return this.page(site, url, kind, wantedId, attempt, worker, other);
+        }
+        const ok = await this.waitForHuman(gk, tabId, url);
         if (ok === 'skip') return { ok: false, skipped: true, error: 'Skipped after repeated human checks', items: [] };
         if (!ok) return null;
+        this.down = {};
         return this.page(site, url, kind, wantedId, attempt, worker);
       }
       if (!res || !res.ok) {
-        this.pace[site] = Math.min(4, this.pace[site] * 1.3);
+        this.pace[gk] = Math.min(4, this.pace[gk] * 1.3);
         if (res && res.skipped) return res;
         if (attempt < 2) { this.log(`${site === 'sams' ? "Sam's Club" : 'Walmart'}: ${res && res.error ? res.error : 'page failed'} — retrying`, 'warn'); return this.page(site, url, kind, wantedId, attempt + 1, worker); }
         this.log(`${site === 'sams' ? "Sam's Club" : 'Walmart'}: ${res && res.error ? res.error : 'page failed'} (${url})`, 'error');
@@ -139,7 +182,7 @@
       }
       // Smooth run: speed up a little (never below 85% of the chosen speed); any problem slows down again.
       this.okStreak = (this.okStreak || 0) + 1;
-      this.pace[site] = Math.max(this.okStreak > 25 ? 0.85 : 1, this.pace[site] * 0.9);
+      this.pace[gk] = Math.max(this.okStreak > 25 ? 0.85 : 1, this.pace[gk] * 0.9);
       this.coolTries = 0;
       this.cache.set(url, { t: Date.now(), res, kind });
       if (this.cache.size > 3000) this.cache.delete(this.cache.keys().next().value);
@@ -288,7 +331,9 @@
       if (this.state === 'running') return;
       const S = this.h.getSettings();
       this.stats = this.freshStats();
-      this.pace = { sams: 1, walmart: 1 };
+      this.pace = { sams: 1, walmart: 1, walmartB: 1 };
+      this.last = { sams: 0, walmart: 0, walmartB: 0 };
+      this.down = {};
       this.setState('running');
       this.beat();
       this.aiCalls = 0; this.aiStopLogged = false; this.aiErrCount = 0; SWF.AI.reset();
@@ -305,7 +350,8 @@
       this.stats.keywordTotal = queue.length;
       this.h.onStats({ ...this.stats });
       if (!queue.length) { this.log('Pick at least one category or type a keyword.', 'warn'); this.setState('idle'); return; }
-      const P = Math.max(1, Math.min(4, parseInt(S.search.parallel, 10) || 1));
+      let P = Math.max(1, Math.min(4, parseInt(S.search.parallel, 10) || 1));
+      if (this.dualOn()) { P = Math.min(6, Math.max(4, P * 2)); this.log('Dual channel on — Walmart is read through two separate browser profiles at the same time.'); }
       this.log(`Scan started — ${queue.length} Sam's Club searches, ${P} parallel Walmart check${P > 1 ? 's' : ''}, target ${S.search.resultsTarget} profitable products.`);
       const seenThisRun = new Set();
       const targetHit = () => this.stats.profitable >= S.search.resultsTarget;
@@ -425,8 +471,9 @@
       const sameOk = it.price >= F.samsMin && it.price <= F.samsMax;
       const splitOk = isPack && it.price <= (F.samsPackMax || 80) && (it.price / N) <= F.samsMax;
       const tries = [];
-      if ((mode === 'same' || mode === 'both') && sameOk) tries.push('same');
-      if ((mode === 'split' || mode === 'both') && splitOk) tries.push('split');
+      if ((mode === 'same' || mode === 'both' || mode === 'all') && sameOk) tries.push('same');
+      if ((mode === 'split' || mode === 'both' || mode === 'all') && splitOk) tries.push('split');
+      if (mode === 'all' && sameOk) tries.push('bundle');
       if (!tries.length) {
         if (mode === 'split' && !isPack) { this.tally("Not a multi-pack on Sam's Club"); this.bump('dropped'); return; }
         this.tally(mode === 'split' ? "Sam's pack price outside range" : "Sam's price outside buy range"); this.bump('dropped'); return;
@@ -438,7 +485,7 @@
         const r = await this.evaluate(it, job, S, worker, variant, N);
         if (!r) return;                       // stopped
         if (r.passed) return;                 // profitable — recorded inside
-        if (!last || !/No Walmart results|No single-unit listing/.test(r.reason)) last = r;
+        if (!last || !/No Walmart results|No single-unit listing|No multi-pack listing/.test(r.reason)) last = r;
       }
       this.h.markSeen(it.id);
       this.bump('walmartChecked');
@@ -449,8 +496,20 @@
     async evaluate(it, job, S, worker, variant, N) {
       const F = S.filters;
       const split = variant === 'split';
-      // What we look for on Walmart: the same item, or one unit of the Sam's pack.
-      const subject = split ? { ...it, name: Match.singleTitle(it.name) } : it;
+      const bundle = variant === 'bundle';
+      // What we look for on Walmart: the same item, one unit of the Sam's pack, or a 2–6 pack of the Sam's item.
+      const subject = split || bundle ? { ...it, name: Match.singleTitle(it.name) } : it;
+      const filt = (arr) => {
+        if (split) return arr.filter((w) => Match.unitsPerSale(w.name, N) !== null);
+        if (bundle) return arr.map((w) => { const j = Match.bundleUnits(w.name, it.name); return j ? { ...w, name: Match.singleTitle(w.name), _orig: w, _j: j } : null; }).filter(Boolean);
+        return arr;
+      };
+      const unwrap = (b) => {
+        if (!b || !bundle) return b;
+        const fix = (x) => (x && x.item && x.item._orig ? { ...x, item: { ...x.item._orig, _j: x.item._j } } : x);
+        const out = fix(b); if (out && out.near) out.near = fix(out.near);
+        return out;
+      };
 
       // 2) Match on Walmart — keyword pool first (no extra request), then a search for this product.
       let best = null;
@@ -459,7 +518,7 @@
         const brand = Match.norm(it.brand || it.name).split(' ')[0];
         const near = pool.filter((w) => brand.length > 2 && Match.norm(w.name).includes(brand));
         if (near.length) {
-          const b = await Match.pickBest(subject, split ? near.filter((w) => Match.unitsPerSale(w.name, N) !== null) : near, F);
+          const b = unwrap(await Match.pickBest(subject, filt(near), F));
           if (b.item && b.result.score >= Math.max(80, F.matchMin)) best = b;
         }
       }
@@ -467,19 +526,19 @@
         // Quick mode: only the keyword pool is used — much faster, finds the obvious matches.
         const brand = Match.norm(it.brand || it.name).split(' ')[0];
         const near = (pool || []).filter((w) => brand.length > 2 && Match.norm(w.name).includes(brand));
-        best = near.length ? await Match.pickBest(subject, split ? near.filter((w) => Match.unitsPerSale(w.name, N) !== null) : near, F) : { item: null, reason: 'Not in the keyword results (Quick mode)' };
+        best = near.length ? unwrap(await Match.pickBest(subject, filt(near), F)) : { item: null, reason: 'Not in the keyword results (Quick mode)' };
         this.stats.quickChecks = (this.stats.quickChecks || 0) + 1;
       }
       if (!best) {
-        const q = Match.searchQuery(subject.name);
+        const q = Match.searchQuery(subject.name) + (bundle ? ' 2 pack' : '');
         const sres = await this.page('walmart', S.advanced.walmartSearchUrl.replace('{q}', encodeURIComponent(q)), 'walmart-search', null, 1, worker);
         if (this.state === 'stopping' || !sres) return null;
         if (!sres.ok) return { passed: false, reason: 'Walmart search failed' };
         let cands = sres.items.slice(0, Math.max(1, S.search.walmartCandidates));
-        if (split) cands = cands.filter((w) => Match.unitsPerSale(w.name, N) !== null);
-        best = await Match.pickBest(subject, cands, F);
+        cands = filt(cands);
+        best = cands.length ? unwrap(await Match.pickBest(subject, cands, F)) : { item: null, reason: bundle ? 'No multi-pack listing on Walmart' : 'No Walmart results' };
         // Claude: better search words when nothing usable was found
-        if (!best.item && !best.near && this.aiOn(S) && S.ai.rewriteSearch) {
+        if (!best.item && !best.near && !bundle && this.aiOn(S) && S.ai.rewriteSearch) {
           this.aiCalls++;
           const q2 = await SWF.AI.rewriteQuery(it.name, split, S.ai).catch((e) => { this.aiErr(e); return null; });
           if (q2 && q2.toLowerCase() !== q.toLowerCase()) {
@@ -507,13 +566,16 @@
           if (ai && !ai.same && ai.confidence >= 70) return { passed: false, wm: best.item, reason: `AI: not the same product — ${ai.reason}` };
         }
       }
+      if (!best.item && bundle) return { passed: false, reason: 'No multi-pack listing on Walmart' };
       if (!best.item) return { passed: false, reason: split ? (/No Walmart results/.test(best.reason) ? 'No single-unit listing on Walmart' : best.reason.replace('No reliable match', 'No single-unit listing')) : best.reason };
 
       let wm = { ...best.item, url: `https://www.walmart.com/ip/${best.item.id}` };
       const match = best.result;
       // Units in one Walmart sale (1 for a single, k for a smaller pack) and cost of those units.
       const k = split ? (Match.unitsPerSale(wm.name, N) || 1) : null;
-      const buy = split ? it.price / N * k : it.price;
+      const J = bundle ? (best.item._j || Match.bundleUnits(wm.name, it.name) || 2) : null;
+      const buy = split ? it.price / N * k : bundle ? it.price * J : it.price;
+      const bundleInfo = bundle ? { j: J, unitPrice: it.price, buyPerSale: buy } : null;
       const splitInfo = split ? { N, k, packPrice: it.price, unitCost: it.price / N, buyPerSale: buy, salesPerPack: N / k } : null;
 
       // 3) Quick price screen before opening the item page
@@ -555,7 +617,7 @@
       // 6) Picture similarity + Walmart spec re-check
       const ic = match.checks.image;
       const image = { sim: match.checks.imageSim ?? null, label: ic === 'match' ? 'similar' : ic === 'possible' ? 'possible' : ic === 'diff' ? 'different' : 'unverified' };
-      const spec = split ? { conflict: '', confirmed: [] } : Match.verifySpecs(it, wm, F);
+      const spec = split || bundle ? { conflict: '', confirmed: [] } : Match.verifySpecs(it, wm, F);
       if (split && wm.specCount && wm.specCount > 1 && wm.specCount !== k) spec.conflict = `Walmart listing is a ${wm.specCount}-pack, not ${k === 1 ? 'a single' : 'a ' + k + '-pack'}`;
       if (spec.confirmed.includes('count') && match.checks.count !== 'match') match.checks.count = 'match';
       if (spec.confirmed.includes('size') && match.checks.size !== 'match') match.checks.size = 'match';
@@ -591,6 +653,7 @@
         if (N % k) flags.push(`Pack of ${N} does not divide evenly into ${k}s — ${N % k} unit(s) left over`);
       } else if (match.checks.sizeNote === 'each-vs-total') flags.push('Size may be per-item on one site and total on the other — verify');
       else if (match.checks.count === 'partial' || match.checks.size === 'partial') flags.push('Size or piece count shown on one site only — verify');
+      if (bundle) flags.push(`Bundle: buy ${J} × this Sam's item for one Walmart ${J}-pack sale — pack them together and label as the listing shows`);
       if (wm.variantCount > 1) flags.push('Walmart listing has variations — pick the right one');
 
       // 8) Claude final check on products that would pass
@@ -611,7 +674,7 @@
 
       const score = Math.max(0, this.score(calc, match, wm, image, F) - (risk.level === 'high' ? 25 : risk.level === 'medium' ? 8 : 0));
       const result = {
-        key: `${it.id}_${wm.id}${split ? '_split' : ''}`, foundAt: Date.now(), keyword: job.keyword, category: job.category, mode: variant, split: splitInfo,
+        key: `${it.id}_${wm.id}${split ? '_split' : bundle ? '_bundle' : ''}`, bundle: bundleInfo, foundAt: Date.now(), keyword: job.keyword, category: job.category, mode: variant, split: splitInfo,
         sams: { id: it.id, name: it.name, price: it.price, url: it.url, image: it.image, rating: it.rating, reviews: it.reviews, unitPrice: it.unitPrice, brand: it.brand },
         walmart: { id: wm.id, name: wm.name, price: wm.price, url: `https://www.walmart.com/ip/${wm.id}`, image: wm.image, rating: wm.rating, reviews: wm.reviews || 0,
           sellerName: wm.sellerName, sellerCount: wm.sellerCount ?? null, walmartIsSeller: !!wm.walmartIsSeller, walmartInOffers: !!wm.walmartInOffers, brandShop: !!wm.brandShop, weightLb: wm.weightLb ?? null, weightLabel: wm.weightLabel || '',
@@ -623,7 +686,7 @@
       if (fails.length) return { passed: false, wm, reason: fails[0] };
       this.h.markSeen(it.id);
       this.bump('walmartChecked');
-      const tag = split ? ` · bulk split ${N}→${k === 1 ? 'singles' : k + 's'}` : '';
+      const tag = split ? ` · bulk split ${N}→${k === 1 ? 'singles' : k + 's'}` : bundle ? ` · bundle ${J}-pack` : '';
       this.record(it, wm, true, `+$${calc.profit.toFixed(2)} profit${tag}`, { profit: calc.profit, roi: calc.roi, split: splitInfo });
       this.bump('profitable');
       this.h.onWalmart({ sams: it, wm, ok: true, reason: `+$${calc.profit.toFixed(2)} profit · ROI ${calc.roi}%${tag}` });

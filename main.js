@@ -9,6 +9,7 @@ const APP_DIR = path.join(__dirname, 'app');
 const EXTRACT = fs.readFileSync(path.join(APP_DIR, 'js', 'extract.js'), 'utf8');
 const ICON = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 const SHOP = 'persist:shop'; // one shared, remembered browser profile for Sam's Club + Walmart
+const SHOP2 = 'persist:shop2'; // second, separate Walmart profile for Dual channel scanning
 
 let mainWin = null;
 let busy = false;
@@ -65,10 +66,10 @@ function createMain() {
   mainWin.on('closed', () => { mainWin = null; for (const w of helpers.values()) if (!w.isDestroyed()) w.destroy(); helpers.clear(); app.quit(); });
 }
 
-function createHelper(title) {
+function createHelper(title, partition) {
   const w = new BrowserWindow({
     width: 1280, height: 900, show: false, icon: ICON, title, autoHideMenuBar: true,
-    webPreferences: { partition: SHOP, contextIsolation: true, sandbox: true, backgroundThrottling: false }
+    webPreferences: { partition: partition || SHOP, contextIsolation: true, sandbox: true, backgroundThrottling: false }
   });
   // Closing a helper only hides it — the scan keeps using it.
   w.on('close', (e) => { if (!quitting) { e.preventDefault(); w.hide(); } });
@@ -90,8 +91,10 @@ const helper = (id) => { const w = helpers.get(id); if (!w || w.isDestroyed()) t
 
 // ---------------- IPC ----------------
 ipcMain.handle('browser:open', async (e, key, url) => {
-  const site = String(key).startsWith('walmart') ? 'Walmart' : "Sam's Club";
-  const { id, w } = createHelper(`${site} — Product Finder browser`);
+  const k = String(key);
+  const second = k.startsWith('walmartB');
+  const site = k.startsWith('walmart') ? (second ? 'Walmart (channel 2)' : 'Walmart') : "Sam's Club";
+  const { id, w } = createHelper(`${site} — Product Finder browser`, second ? SHOP2 : SHOP);
   await load(w, url);
   return id;
 });
@@ -167,6 +170,8 @@ ipcMain.handle('net:fetch', async (e, url, o) => {
 app.whenReady().then(() => {
   const shop = session.fromPartition(SHOP);
   shop.setUserAgent(cleanUA(shop.getUserAgent()));
+  const shop2 = session.fromPartition(SHOP2);
+  shop2.setUserAgent(cleanUA(shop2.getUserAgent()));
   session.defaultSession.setUserAgent(cleanUA(session.defaultSession.getUserAgent()));
   shop.setPermissionRequestHandler((wc, perm, cb) => cb(false));
 

@@ -80,6 +80,7 @@
       <label class="mode"><input type="radio" name="smode" value="same" data-k="search.mode"><div><b>Same pack</b><span>Identical item on both sites</span></div></label>
       <label class="mode"><input type="radio" name="smode" value="split" data-k="search.mode"><div><b>Bulk split</b><span>Sam's multi-pack → sell singles on Walmart</span></div></label>
       <label class="mode"><input type="radio" name="smode" value="both" data-k="search.mode"><div><b>Both</b><span>Try same pack, then bulk split</span></div></label>
+      <label class="mode m-all"><input type="radio" name="smode" value="all" data-k="search.mode"><div><b>All-in-one search <em class="best">Most profit</em></b><span>Checks every way: same pack + bulk split + bundle (1 Sam's item → Walmart 2/3-pack)</span></div></label>
     </div>
     <div class="presets" id="presets">
       <button class="preset" data-p="sheet"><i class="gi" data-i="receipt" data-c="blue" data-s="sm"></i><div><b>Like my order sheet</b><span>Profit $2+ · ROI 30%+ · Walmart $8–$20</span></div></button>
@@ -120,6 +121,16 @@
         <h4><i class="gi" data-i="bolt" data-c="orange" data-s="xs"></i>Speed boosters</h4>
         <label class="chk"><input type="checkbox" data-k="search.poolSearch"> Match against the keyword's Walmart results first (fewer requests)</label>
         <label class="chk"><input type="checkbox" data-k="search.skipPrivateLabel"> Skip Member's Mark (Sam's own brand — rarely sold on Walmart)</label>
+      </div>
+      <div class="unattended u-hl">
+        <h4><i class="gi" data-i="eye" data-c="purple" data-s="xs"></i>Background scanning</h4>
+        <label class="chk chrome-only"><input type="checkbox" data-k="search.hiddenScan"> Scan in a hidden (minimized) window — Sam's Club and Walmart pages never get in your way; the window pops up only for a "Robot or human?" check</label>
+        <p class="desktop-only dnote">The desktop app always scans inside its own hidden browsers. A window opens only when a human check is needed.</p>
+        <label class="chk desktop-only"><input type="checkbox" data-k="search.dualChannel"> <b>Dual channel</b> — read Walmart through two separate browser profiles at once (about 2× faster Walmart checks). If one channel gets a human check, the other keeps scanning while you complete it.</label>
+        <p class="chrome-only dnote">Dual channel needs the desktop app (Chrome extensions share one Walmart profile).</p>
+        <div class="pair mt8"><label class="chk"><input type="checkbox" data-k="schedule.enabled"> Auto-scan every day at</label>
+        <label class="fld"><input type="time" data-k="schedule.time"></label></div>
+        <p class="dnote">Keep the app open (it can be minimized). The scan starts by itself with your current settings and a notification shows the result.</p>
       </div>
       <div class="unattended">
         <h4><i class="gi" data-i="shield" data-c="teal" data-s="xs"></i>When a "Robot or human?" check appears</h4>

@@ -10,6 +10,7 @@
   // ---------- Chrome extension ----------
   function chromePlatform() {
     let groupId = null;
+    let scanWin = null;
     const exec = (opts, ms = 45000) => Promise.race([chrome.scripting.executeScript(opts), new Promise((_, rej) => setTimeout(() => rej(new Error('Page script timed out')), ms))]);
     const waitComplete = (tabId, timeout) => new Promise((resolve) => {
       let done = false, sawLoading = false;
@@ -26,12 +27,27 @@
     return {
       name: 'chrome',
       async alive(h) { try { await chrome.tabs.get(h); return true; } catch (e) { return false; } },
+      // Hidden scanning: helper tabs live in their own minimized window, so nothing appears while you work.
+      // A human check brings that window to the front; it is minimized again when the scan continues.
       async open(key) {
-        const me = await chrome.tabs.getCurrent();
-        const tab = await chrome.tabs.create({ url: HOME[siteOf(key)], active: false, windowId: me ? me.windowId : undefined, index: me ? me.index + 1 : undefined });
+        const hidden = !!(SWF._settings && SWF._settings().search.hiddenScan !== false);
+        let tab;
+        if (hidden) {
+          let win = null;
+          if (scanWin !== null) { try { win = await chrome.windows.get(scanWin); } catch (e) { scanWin = null; } }
+          if (!win) {
+            win = await chrome.windows.create({ url: HOME[siteOf(key)], focused: false, state: 'minimized' });
+            scanWin = win.id;
+            tab = (win.tabs || [])[0] || (await chrome.tabs.query({ windowId: win.id }))[0];
+          } else tab = await chrome.tabs.create({ url: HOME[siteOf(key)], active: false, windowId: scanWin });
+        } else {
+          const me = await chrome.tabs.getCurrent();
+          tab = await chrome.tabs.create({ url: HOME[siteOf(key)], active: false, windowId: me ? me.windowId : undefined, index: me ? me.index + 1 : undefined });
+        }
         try { await chrome.tabs.update(tab.id, { autoDiscardable: false }); } catch (e) { /* older Chrome */ }
         try {
-          if (groupId === null) { groupId = await chrome.tabs.group({ tabIds: [tab.id] }); await chrome.tabGroups.update(groupId, { title: 'Finder — do not close', color: 'blue', collapsed: true }); }
+          if (groupId !== null) { try { await chrome.tabGroups.get(groupId); } catch (e) { groupId = null; } }
+          if (groupId === null) { groupId = await chrome.tabs.group({ tabIds: [tab.id], ...(hidden ? { createProperties: { windowId: scanWin } } : {}) }); await chrome.tabGroups.update(groupId, { title: 'Finder — do not close', color: 'blue', collapsed: !hidden }); }
           else await chrome.tabs.group({ tabIds: [tab.id], groupId });
         } catch (e) { /* optional */ }
         await waitComplete(tab.id, 40000);
@@ -43,7 +59,9 @@
         const [r] = await exec({ target: { tabId: h }, func: (n, a) => globalThis[n](...a), args: [fnName, args] });
         return r && r.result;
       },
-      async show(h) { try { const t = await chrome.tabs.get(h); await chrome.tabs.update(h, { active: true }); await chrome.windows.update(t.windowId, { focused: true }); } catch (e) { /* ignore */ } },
+      async show(h) { try { const t = await chrome.tabs.get(h); await chrome.tabs.update(h, { active: true }); await chrome.windows.update(t.windowId, { state: 'normal', focused: true, drawAttention: true }); } catch (e) { /* ignore */ } },
+      async hide(h) { try { const t = await chrome.tabs.get(h); if (t.windowId === scanWin) await chrome.windows.update(scanWin, { state: 'minimized' }); } catch (e) { /* ignore */ } },
+      async showAll() { if (scanWin !== null) { try { await chrome.windows.update(scanWin, { state: 'normal', focused: true }); } catch (e) { scanWin = null; } } },
       async close(h) { try { await chrome.tabs.remove(h); } catch (e) { /* gone */ } },
       notify(title, message) { try { chrome.notifications.create('', { type: 'basic', iconUrl: 'icons/icon128.png', title, message, priority: 2 }); } catch (e) { /* optional */ } },
       async keepAwake() { try { const me = await chrome.tabs.getCurrent(); if (me) await chrome.tabs.update(me.id, { autoDiscardable: false }); } catch (e) { /* ignore */ } },

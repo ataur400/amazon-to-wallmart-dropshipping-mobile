@@ -305,5 +305,25 @@
     return null;
   }
 
-  SWF.Match = { singleTitle, unitsPerSale, norm, tokens, packCount, sizeOz, compareText, finalize, compare, pickBest, verifySpecs, searchQuery, imageSimilarity, fmtOz, MODES };
+  // "2 pack", "pack of 3", "set of 2", "bundle of 4", "3 x 18 oz" — how many retail units a listing bundles together.
+  function packOf(title) {
+    const t = norm(title);
+    let m;
+    const out = [];
+    const re = /\b(\d{1,2})\s*-?\s*(?:pack|packs|pk|pks|ct pack|count pack)\b(?!\s*(?:of\s*\d|bags|packets|pods|sticks|cups|bars))/g;
+    while ((m = re.exec(t))) out.push(parseInt(m[1], 10));
+    if ((m = t.match(/\b(?:pack|set|bundle|case|lot) of (\d{1,2})\b/))) out.push(parseInt(m[1], 10));
+    if ((m = t.match(/\b(\d{1,2})\s*x\s*\d/))) out.push(parseInt(m[1], 10));
+    const v = out.filter((n) => n >= 2 && n <= 12);
+    return v.length ? Math.max(...v) : 1;
+  }
+  // Bundle: the Walmart listing holds j of the Sam's item (j = 2–6). Returns j or null.
+  function bundleUnits(wmName, samsName) {
+    const w = packOf(wmName), s = packOf(samsName);
+    if (w <= s || w % s) return null;
+    const j = w / s;
+    return j >= 2 && j <= 6 ? j : null;
+  }
+
+  SWF.Match = { singleTitle, unitsPerSale, packOf, bundleUnits, norm, tokens, packCount, sizeOz, compareText, finalize, compare, pickBest, verifySpecs, searchQuery, imageSimilarity, fmtOz, MODES };
 })(typeof window !== 'undefined' ? window : globalThis);

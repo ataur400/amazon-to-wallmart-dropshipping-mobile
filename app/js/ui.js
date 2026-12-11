@@ -20,6 +20,7 @@
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
   let S = SWF.deepMerge(SWF.DEFAULT_SETTINGS, {});
+  SWF._settings = () => S;   // read by the platform layer (hidden scan window)
   let results = {};      // key -> result
   let seen = {};         // samsId -> timestamp
   let saved = new Set();
@@ -73,7 +74,7 @@
     const nKw = (S.search.customKeywords || '').split(/[\n,]+/).filter((s) => s.trim()).length + S.search.categories.reduce((n, id) => n + (SWF.CATEGORIES.find((c) => c.id === id) || { keywords: [] }).keywords.length, 0);
     const modeName = { smart: 'Smart match', strict: 'Strict match', loose: 'Loose match' }[F.strictness] || 'Smart match';
     const chips = [
-      I('layers', 'orange') + `<b>${{ same: 'Same pack', split: 'Bulk split', both: 'Same + bulk split' }[S.search.mode || 'same']}</b>`,
+      I('layers', 'orange') + `<b>${{ same: 'Same pack', split: 'Bulk split', both: 'Same + bulk split', all: 'All-in-one (same + split + bundle)' }[S.search.mode || 'same']}</b>`,
       I('search', 'indigo') + `<b>${nKw}</b> searches`,
       I('cart', 'orange') + `Sam's <b>$${F.samsMin}–$${F.samsMax}</b>`,
       I('tag', 'blue') + `Walmart <b>$${F.walmartMin}–$${F.walmartMax}</b>`,
@@ -279,7 +280,7 @@
     const pic = r.image.sim !== null && r.image.sim !== undefined ? `Picture ${r.image.sim}%` : 'Picture';
     const aiName = r.ai ? ({ anthropic: 'Claude', openai: 'ChatGPT', gemini: 'Gemini', xai: 'Grok', groq: 'Groq', openrouter: 'OpenRouter', ollama: 'Local AI', custom: 'AI' }[r.ai.provider] || 'Claude') : '';
     const aiTag = r.ai ? `<span class="tag ${r.ai.same ? 'ai' : 'r'}" title="${esc(r.ai.reason)}">✦ ${aiName} ${r.ai.same ? '✓' : '✗'} ${r.ai.confidence}%</span>` : '';
-    return aiTag + (r.split ? `<span class="tag split">Bulk split ${r.split.N} → ${r.split.k === 1 ? 'singles' : r.split.k + 's'}</span>` : '') + `<span class="tag ${cls}">Match ${r.match.score}%</span>${(r.match.agree || []).length ? `<span class="tag p">${r.match.agree.length}/4 agree</span>` : ''}` +
+    return aiTag + (r.bundle ? `<span class="tag split">Bundle ${r.bundle.j}-pack</span>` : '') + (r.split ? `<span class="tag split">Bulk split ${r.split.N} → ${r.split.k === 1 ? 'singles' : r.split.k + 's'}</span>` : '') + `<span class="tag ${cls}">Match ${r.match.score}%</span>${(r.match.agree || []).length ? `<span class="tag p">${r.match.agree.length}/4 agree</span>` : ''}` +
       checkTag('Brand', m.brand) + checkTag('Size', m.size) + checkTag('Pieces', m.count) + checkTag(pic, r.image.label);
   }
 
@@ -290,7 +291,7 @@
 
   // Re-price a stored result with the current formula & fees (so changing settings updates the table).
   function recalc(r) {
-    const buy = r.split ? r.sams.price / r.split.N * r.split.k : r.sams.price;
+    const buy = r.split ? r.sams.price / r.split.N * r.split.k : r.bundle ? r.sams.price * r.bundle.j : r.sams.price;
     const c = Fees.calc({ buy, sell: r.walmart.price, weightLb: r.walmart.weightLb, weightSource: 'walmart', group: r.group }, S.costs);
     const out = {}; for (const k in c) if (typeof c[k] !== 'function') out[k] = c[k];
     r.calc = out;
@@ -361,6 +362,7 @@
     $('#drawerBody').innerHTML = `
       <h2 style="font-size:17px;padding-right:40px">${esc(s.name)}</h2>
       <p class="muted" style="margin:4px 0 0">Found via "${esc(r.keyword)}" · ${esc(r.category)} · ${new Date(r.foundAt).toLocaleString()}</p>
+      ${r.bundle ? `<div class="splitbox">${I('box', 'orange', 'md')}<div><b>Bundle</b> — buy <b>${r.bundle.j}</b> of this Sam's item (${money(r.sams.price)} each = ${money(r.sams.price * r.bundle.j)}) and sell them together as the Walmart <b>${r.bundle.j}-pack</b> listing at ${money(r.walmart.price)}. Package and label the units exactly as the listing shows.</div></div>` : ''}
       ${r.split ? `<div class="splitbox">${I('layers', 'orange', 'md')}<div><b>Bulk split</b> — buy the Sam's pack of <b>${r.split.N}</b> for ${money(r.sams.price)} (${money(r.sams.price / r.split.N)} each) and sell <b>${r.split.k === 1 ? 'single units' : r.split.k + '-packs'}</b> on Walmart at ${money(r.walmart.price)}. One Sam's pack = <b>${Math.floor(r.split.N / r.split.k)} Walmart sale${Math.floor(r.split.N / r.split.k) > 1 ? 's' : ''}</b> = about <b>${money(c.profit * Math.floor(r.split.N / r.split.k))}</b> profit per pack.</div></div>` : ''}
       <div class="dside">
         <div class="dbox s"><h4>Sam's Club — buy</h4>${imgTag(s.image)}<div class="t">${esc(s.name)}</div>
@@ -432,7 +434,7 @@
     const cell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     const rows = list.map((r) => {
       const c = r.calc;
-      return ['', r.walmart.name, '', r.walmart.url, r.sams.url, r.split ? r.split.N : 1, '', '', '', '', '', c.sell.toFixed(2), c.landed.toFixed(2), (c.wfs ?? 0).toFixed(2), c.prep.toFixed(2), c.referral.toFixed(2), c.profit.toFixed(2), c.roi.toFixed(2) + '%'].map(cell).join(',');
+      return ['', r.walmart.name, '', r.walmart.url, r.sams.url, r.split ? r.split.N : r.bundle ? r.bundle.j : 1, '', '', '', '', '', c.sell.toFixed(2), c.landed.toFixed(2), (c.wfs ?? 0).toFixed(2), c.prep.toFixed(2), c.referral.toFixed(2), c.profit.toFixed(2), c.roi.toFixed(2) + '%'].map(cell).join(',');
     });
     const blob = new Blob(['\ufeff' + [head.join(','), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -592,7 +594,13 @@
       document.body.classList.add('is-desktop');
       $$('[data-open-site]').forEach((b) => b.addEventListener('click', () => window.desktop.browser.openForLogin(b.dataset.openSite)));
       $('#btnShowHelpers').addEventListener('click', () => window.desktop.browser.showAll());
+    } else {
+      // Chrome: the same button shows the hidden scan window.
+      const hb = $('#btnShowHelpers');
+      hb.classList.remove('desktop-only'); hb.lastChild.textContent = 'Scan window'; hb.title = 'Show the hidden Sam\'s Club / Walmart scan window';
+      hb.addEventListener('click', () => SWF.Platform.showAll && SWF.Platform.showAll());
     }
+    startScheduler();
     $('#btnAiIdeas').addEventListener('click', aiIdeas);
     $('#btnHistory').addEventListener('click', () => $('.tab[data-tab="history"]').click());
     $$('#histSeg button').forEach((b) => b.addEventListener('click', () => { $$('#histSeg button').forEach((x) => x.classList.toggle('on', x === b)); hview.tab = b.dataset.h; renderHistory(); }));
@@ -672,6 +680,26 @@
     target:  { samsMin: 5, samsMax: 10, walmartMin: 12, walmartMax: 30, minProfit: 5, minROI: 30, minReviews: 100, minMonthlySales: 500, unknownSales: 'flag', minSellers: 1, maxSellers: 15, strictness: 'smart', minAgree: 2, matchMin: 75 },
     explore: { samsMin: 1, samsMax: 15, walmartMin: 6, walmartMax: 35, minProfit: 1.5, minROI: 20, minReviews: 20, minMonthlySales: 0, unknownSales: 'flag', minSellers: 1, maxSellers: 30, strictness: 'smart', minAgree: 1, matchMin: 65 }
   };
+  // Daily auto-scan (like the automated scans of big sourcing tools). Runs while the app is open.
+  function startScheduler() {
+    const tick = () => {
+      const sc = S.schedule || {};
+      if (!sc.enabled || !sc.time || engine.state !== 'idle' || !canScan) return;
+      const d = new Date();
+      const today = d.toISOString().slice(0, 10);
+      const [hh, mm] = sc.time.split(':').map(Number);
+      const due = d.getHours() > hh || (d.getHours() === hh && d.getMinutes() >= mm);
+      const late = (d.getHours() * 60 + d.getMinutes()) - (hh * 60 + mm);
+      if (due && late <= 180 && sc.lastRun !== today) {
+        sc.lastRun = today; saveSettings();
+        toast('Daily auto-scan started');
+        try { SWF.Platform.notify('Daily auto-scan started', 'Scanning with your saved settings — you will get a notification when it finishes.'); } catch (e) { /* optional */ }
+        $('#btnStart').click();
+      }
+    };
+    setInterval(tick, 30000); setTimeout(tick, 5000);
+  }
+
   function applyPreset(name) {
     Object.assign(S.filters, PRESETS[name]);
     S.preset = name;
@@ -799,7 +827,7 @@
     hist = d.swf_hist && d.swf_hist.runs ? d.swf_hist : { runs: [], checks: [] };
     const oldV = d.swf_settings ? d.swf_settings._v || 1 : SWF.SETTINGS_VERSION;
     S = SWF.deepMerge(SWF.DEFAULT_SETTINGS, SWF.migrate(d.swf_settings) || {});
-    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — Sold-by filter, brand complaint protection, faster repeat scans'), 600); }
+    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — All-in-one search, hidden background scanning, dual channel (desktop), daily auto-scan'), 600); }
     SWF.Icons.hydrate(document);
     results = d.swf_results || {};
     seen = d.swf_seen || {};
