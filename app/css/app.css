@@ -597,3 +597,23 @@ body.is-desktop .chrome-only{display:none!important}
 
 body:has(input[name=oncheck][value=auto]:checked) .oc-ask{display:none}
 body:has(input[name=oncheck][value=ask]:checked) .oc-auto{display:none}
+.tag.deal{background:linear-gradient(90deg,#fee2e2,#ffe4e6);color:#be123c;border:1px solid #fecdd3;font-weight:700}
+
+/* Desktop: in-app browser panel */
+.inapp{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);backdrop-filter:blur(3px);display:flex;align-items:stretch;justify-content:center;padding:18px 22px}
+.inapp-card{flex:1;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:#fff;box-shadow:0 30px 80px rgba(15,23,42,.35);border:1px solid rgba(99,102,241,.25)}
+.inapp-bar{display:flex;align-items:center;gap:12px;padding:10px 14px;background:linear-gradient(90deg,#1e1b4b,#312e81 55%,#4338ca);color:#fff}
+.inapp-l{display:flex;align-items:center;gap:9px;min-width:0}
+.inapp-dot{width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.25)}
+.inapp-reason{font-size:12.5px;opacity:.9;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
+.inapp-reason.warn{background:#f59e0b;color:#1f1300;font-weight:700}
+.inapp-tabs{display:flex;gap:6px;flex:1;justify-content:center;flex-wrap:wrap}
+.inapp-tabs button{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer}
+.inapp-tabs button.on{background:#fff;color:#312e81;font-weight:700}
+.inapp-r{display:flex;gap:6px}
+.inapp .ib{border:0;border-radius:8px;padding:6px 11px;font-size:12.5px;font-weight:650;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+.inapp .ib:hover{background:rgba(255,255,255,.25)}
+.inapp .ib.close{background:#fff;color:#312e81}
+.inapp-slot{flex:1;position:relative;background:#f8fafc}
+.inapp-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:14px}
+.inapp-tabs{flex-wrap:nowrap;overflow:auto}.inapp-tabs button{white-space:nowrap}

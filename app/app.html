@@ -114,7 +114,7 @@
         <label class="fld"><span><i class="gi" data-i="list" data-c="blue" data-s="xs"></i>Walmart results compared per item</span><input type="number" min="1" max="20" data-k="search.walmartCandidates"></label>
         <label class="fld"><span><i class="gi" data-i="calendar" data-c="pink" data-s="xs"></i>Skip items checked in last (days)</span><input type="number" min="0" data-k="search.skipSeenDays"></label>
         <label class="fld"><span><i class="gi" data-i="clock" data-c="teal" data-s="xs"></i>Reuse Walmart pages for</span><select data-k="search.cacheHours"><option value="0">Off — always reload</option><option value="6">6 hours</option><option value="12">12 hours — recommended</option><option value="24">24 hours — fastest repeat scans</option></select></label>
-        <label class="fld"><span><i class="gi" data-i="rocket" data-c="orange" data-s="xs"></i>Search depth</span><select data-k="search.depth"><option value="normal">Normal — keyword pool + search each product</option><option value="quick">Quick — keyword pool only (3–5× faster)</option></select></label>
+        <label class="fld"><span><i class="gi" data-i="rocket" data-c="orange" data-s="xs"></i>Search depth</span><select data-k="search.depth"><option value="smart">Smart — fast: searches only promising products (recommended)</option><option value="normal">Thorough — searches every product (slowest)</option><option value="quick">Quick — keyword results only (fastest, finds fewer)</option></select></label>
         <label class="fld"><span><i class="gi" data-i="layers" data-c="blue" data-s="xs"></i>Walmart pages per keyword (pool)</span><input type="number" min="1" max="5" data-k="search.poolPages"></label>
       </div>
       <div class="unattended">
@@ -134,10 +134,14 @@
       </div>
       <div class="unattended">
         <h4><i class="gi" data-i="shield" data-c="teal" data-s="xs"></i>When a "Robot or human?" check appears</h4>
-        <label class="mode m-all mt8"><input type="radio" name="oncheck" value="auto" data-k="search.onCheck"><div><b>Hands-free <em class="best">Recommended</em></b><span>Closes the check page within 10 s, takes a short break, then opens a fresh tab and continues with the same product — slower from then on so checks come less often</span></div></label>
+        <label class="mode m-all mt8"><input type="radio" name="oncheck" value="auto" data-k="search.onCheck"><div><b>Hands-free <em class="best">Recommended</em></b><span>Closes the check page in 5 s, opens a fresh tab 10 s later and continues with the same product</span></div></label>
         <label class="mode mt8"><input type="radio" name="oncheck" value="ask" data-k="search.onCheck"><div><b>Show it to me</b><span>The page pops up with a notification; I complete the check and the scan continues</span></div></label>
-        <div class="pair mt8 oc-auto"><label class="fld"><span>First break (minutes, grows each time)</span><input type="number" min="1" max="60" data-k="search.breakMin"></label>
-        <label class="fld"><span>Breaks before stopping</span><input type="number" min="1" max="20" data-k="search.maxBreaks"></label></div>
+        <div class="oc-auto">
+        <div class="pair mt8"><label class="fld"><span>Close the check after (seconds)</span><input type="number" min="3" max="60" data-k="search.closeSec"></label>
+        <label class="fld"><span>Open a fresh tab after (seconds)</span><input type="number" min="5" max="300" data-k="search.breakSec"></label></div>
+        <div class="pair mt8"><label class="fld"><span>Quick tries in a row</span><input type="number" min="1" max="10" data-k="search.quickRetries"></label>
+        <label class="fld"><span>If Walmart still asks</span><select data-k="search.afterRetries"><option value="ask">Show me the check once (fastest — one press &amp; hold)</option><option value="wait">Keep waiting by itself (longer each time)</option></select></label></div>
+        </div>
         <div class="oc-ask">
         <label class="chk mt8"><input type="checkbox" data-k="search.autoResume"> Continue automatically as soon as the check is completed</label>
         <div class="pair mt8"><label class="fld"><span>If nobody completes it, wait (min) then retry slower</span><input type="number" min="1" max="120" data-k="search.coolDownMin"></label>
@@ -292,6 +296,7 @@
         <button data-f="pass" class="on"><i class="gi" data-i="trend" data-c="green" data-s="xs"></i>Profitable <span id="cPass">0</span></button>
         <button data-f="near"><i class="gi" data-i="target" data-c="gold" data-s="xs"></i>Near misses <span id="cNear">0</span></button>
         <button data-f="split"><i class="gi" data-i="layers" data-c="orange" data-s="xs"></i>Bulk split <span id="cSplit">0</span></button>
+        <button data-f="deal"><i class="gi" data-i="tag" data-c="red" data-s="xs"></i>Sam's deals <span id="cDeal">0</span></button>
         <button data-f="safe"><i class="gi" data-i="shield" data-c="teal" data-s="xs"></i>Low risk <span id="cSafe">0</span></button>
         <button data-f="saved"><i class="gi" data-i="bookmark" data-c="pink" data-s="xs"></i>Saved <span id="cSaved">0</span></button>
         <button data-f="all"><i class="gi" data-i="grid" data-c="blue" data-s="xs"></i>All matched <span id="cAll">0</span></button>
@@ -416,10 +421,10 @@
 <section class="panel" id="tab-tools">
   <div class="grid two">
     <div class="card k-blue desktop-only">
-      <div class="card-h"><i class="gi" data-i="globe" data-c="blue" data-s="lg"></i><div><h2>Built-in browsers — sign in once</h2><p>The app has its own Sam's Club and Walmart browser. Sign in here once; the login is remembered.</p></div></div>
+      <div class="card-h"><i class="gi" data-i="globe" data-c="blue" data-s="lg"></i><div><h2>Built-in browsers — sign in once</h2><p>Sam's Club and Walmart run inside this app — no separate browser. Sign in here once; the login is remembered.</p></div></div>
       <div class="row-gap"><button class="btn3d b-blue" data-open-site="sams"><i class="gi" data-i="warehouse" data-c="blue" data-s="sm"></i>Open Sam's Club</button>
       <button class="btn3d b-gold" data-open-site="walmart"><i class="gi" data-i="store" data-c="gold" data-s="sm"></i>Open Walmart</button></div>
-      <p class="hint">During a scan these browsers work hidden. If a "Robot or human?" check appears, the browser window pops up in front of you — complete it there and the scan continues by itself.</p>
+      <p class="hint">During a scan these browsers work invisibly inside the app. If Walmart shows a "Robot or human?" check that the hands-free retries cannot get past, it appears in a panel right here in the app — press &amp; hold it and the scan continues by itself.</p>
     </div>
     <div class="card k-teal">
       <div class="card-h"><i class="gi" data-i="shield" data-c="teal" data-s="lg"></i><div><h2>System check</h2><p>Opens both sites and confirms the finder can read products.</p></div></div>
@@ -467,5 +472,21 @@
 <script src="js/ai.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ui.js"></script>
+<!-- Desktop app: in-app browser panel (Sam's Club / Walmart pages are shown here, inside the app) -->
+<div id="inapp" class="inapp" style="display:none">
+  <div class="inapp-card">
+    <div class="inapp-bar">
+      <div class="inapp-l"><span class="inapp-dot"></span><b id="inappTitle">Browser</b><span id="inappReason" class="inapp-reason"></span></div>
+      <div class="inapp-tabs" id="inappTabs"></div>
+      <div class="inapp-r">
+        <button class="ib" data-nav="back" title="Back">←</button>
+        <button class="ib" data-nav="reload" title="Reload">⟳</button>
+        <button class="ib" data-nav="external" id="inappExt" title="Open this page in my normal browser">↗ My browser</button>
+        <button class="ib close" id="inappClose" title="Hide — the scan keeps running">Hide ✕</button>
+      </div>
+    </div>
+    <div id="inappSlot" class="inapp-slot"><div class="inapp-wait">Loading…</div></div>
+  </div>
+</div>
 </body>
 </html>

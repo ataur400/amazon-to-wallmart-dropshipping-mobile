@@ -198,7 +198,14 @@
     const pill = $('#statePill');
     pill.className = 'pill ' + s;
     $('#stateText').textContent = { idle: 'Ready', running: 'Scanning', paused: 'Paused', stopping: 'Stopping' }[s];
-    if (s === 'paused') setTimeout(() => { if (engine.breakUntil) $('#stateText').textContent = 'Short break — continues ' + new Date(engine.breakUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }, 50);
+    if (s === 'paused') {
+      clearInterval(onState.t);
+      onState.t = setInterval(() => {
+        if (engine.state !== 'paused') return clearInterval(onState.t);
+        if (engine.breakUntil) $('#stateText').textContent = 'Human check — fresh tab in ' + Math.max(0, Math.ceil((engine.breakUntil - Date.now()) / 1000)) + ' s';
+        else if (engine.humanWait) $('#stateText').textContent = 'Human check — closing it…';
+      }, 500);
+    }
     $('#btnStart').disabled = s !== 'idle';
     $('#btnPause').disabled = s === 'idle' || s === 'stopping';
     $('#btnPause span').textContent = s === 'paused' ? 'Resume' : 'Pause';
@@ -244,6 +251,7 @@
       if (view.filter === 'near' && !isNear(r)) return false;
       if (view.filter === 'saved' && !saved.has(r.key)) return false;
       if (view.filter === 'split' && !(r.split && r.status === 'pass')) return false;
+      if (view.filter === 'deal' && !(r.sams.isDeal && r.status === 'pass')) return false;
       if (view.filter === 'safe' && !(r.status === 'pass' && r.risk && r.risk.level === 'low')) return false;
       if (S.compliance.hideAvoided !== false && isAvoided(r)) return false;
       if (!soldByOk(r.walmart)) return false;
@@ -265,6 +273,7 @@
     $('#cSaved').textContent = all.filter((r) => saved.has(r.key)).length;
     $('#cSafe').textContent = all.filter((r) => r.status === 'pass' && r.risk && r.risk.level === 'low').length;
     $('#cSplit').textContent = all.filter((r) => r.split && r.status === 'pass').length;
+    $('#cDeal').textContent = all.filter((r) => r.sams.isDeal && r.status === 'pass').length;
     $('#cAll').textContent = all.length;
     $('#resCount').textContent = $('#cPass').textContent;
   }
@@ -281,7 +290,8 @@
     const pic = r.image.sim !== null && r.image.sim !== undefined ? `Picture ${r.image.sim}%` : 'Picture';
     const aiName = r.ai ? ({ anthropic: 'Claude', openai: 'ChatGPT', gemini: 'Gemini', xai: 'Grok', groq: 'Groq', openrouter: 'OpenRouter', ollama: 'Local AI', custom: 'AI' }[r.ai.provider] || 'Claude') : '';
     const aiTag = r.ai ? `<span class="tag ${r.ai.same ? 'ai' : 'r'}" title="${esc(r.ai.reason)}">✦ ${aiName} ${r.ai.same ? '✓' : '✗'} ${r.ai.confidence}%</span>` : '';
-    return aiTag + (r.bundle ? `<span class="tag split">Bundle ${r.bundle.j}-pack</span>` : '') + (r.split ? `<span class="tag split">Bulk split ${r.split.N} → ${r.split.k === 1 ? 'singles' : r.split.k + 's'}</span>` : '') + `<span class="tag ${cls}">Match ${r.match.score}%</span>${(r.match.agree || []).length ? `<span class="tag p">${r.match.agree.length}/4 agree</span>` : ''}` +
+    const dealTag = r.sams.wasPrice ? `<span class="tag deal" title="Regular Sam's price ${money(r.sams.wasPrice)}${r.dealProfit !== null && r.dealProfit !== undefined ? ' — profit then ' + money(r.dealProfit) : ''}">Sam's deal −${money(r.sams.savings)}</span>` : r.sams.isDeal ? '<span class="tag deal">Sam\'s deal</span>' : '';
+    return aiTag + dealTag + (r.bundle ? `<span class="tag split">Bundle ${r.bundle.j}-pack</span>` : '') + (r.split ? `<span class="tag split">Bulk split ${r.split.N} → ${r.split.k === 1 ? 'singles' : r.split.k + 's'}</span>` : '') + `<span class="tag ${cls}">Match ${r.match.score}%</span>${(r.match.agree || []).length ? `<span class="tag p">${r.match.agree.length}/4 agree</span>` : ''}` +
       checkTag('Brand', m.brand) + checkTag('Size', m.size) + checkTag('Pieces', m.count) + checkTag(pic, r.image.label);
   }
 
@@ -536,6 +546,14 @@
     onLog, onStats, onSams, onWalmart, onResult, onState, onBlocked, onCheck, onRunEnd,
     onAiError: (m) => { toast('AI: ' + m); updateAiUi(); },
     getSettings: () => S,
+    keywordWins: () => {
+      const w = {};
+      for (const r of Object.values(results)) {
+        const k = String(r.keyword || '').toLowerCase(); if (!k) continue;
+        w[k] = w[k] || { wins: 0, tried: 0 }; w[k].tried++; if (r.status === 'pass') w[k].wins++;
+      }
+      return w;
+    },
     getSeen: (id) => seen[id],
     markSeen: (id) => { seen[id] = Date.now(); saveSeen(); $('#seenCount').textContent = Object.keys(seen).length; },
     onFinish: (st) => { toast(`Scan finished — ${st.profitable} profitable products`); renderResults(); saveCache(); }
@@ -595,6 +613,32 @@
       document.body.classList.add('is-desktop');
       $$('[data-open-site]').forEach((b) => b.addEventListener('click', () => window.desktop.browser.openForLogin(b.dataset.openSite)));
       $('#btnShowHelpers').addEventListener('click', () => window.desktop.browser.showAll());
+      // In-app browser panel: every Sam's Club / Walmart page is shown inside this window.
+      const D = window.desktop.inapp;
+      let shown = null;
+      const measure = () => {
+        if (!shown) return;
+        const r = $('#inappSlot').getBoundingClientRect();
+        D.rect({ x: r.left, y: r.top, w: r.width, h: r.height });
+      };
+      const reasons = { check: ['"Robot or human?" — press & hold below; the scan then continues by itself', 'warn'], login: ['Sign in, then click Hide — the app remembers it', ''], browsers: ['Scan browser — the scan keeps running when you hide this', ''], 'Product page': ['Product page', ''] };
+      D.onShow((d) => {
+        shown = d.id;
+        $('#inapp').style.display = 'flex';
+        $('#inappTitle').textContent = d.title;
+        const rs = reasons[d.reason] || [d.reason || '', ''];
+        const re = $('#inappReason'); re.textContent = rs[0]; re.className = 'inapp-reason ' + rs[1]; re.style.display = rs[0] ? '' : 'none';
+        $('#inappTabs').innerHTML = d.viewer ? '' : (d.list || []).map((x) => `<button data-view="${x.id}" class="${x.id === d.id ? 'on' : ''}">${esc(x.title)}</button>`).join('');
+        setTimeout(measure, 30); setTimeout(measure, 300);
+      });
+      D.onHide(() => { shown = null; $('#inapp').style.display = 'none'; });
+      D.onRemeasure(measure);
+      D.onToast((m) => toast(m));
+      window.addEventListener('resize', measure);
+      $('#inappClose').addEventListener('click', () => D.close());
+      $$('#inapp [data-nav]').forEach((b) => b.addEventListener('click', () => D.nav(b.dataset.nav)));
+      $('#inappTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) window.desktop.browser.showView(Number(b.dataset.view)); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && shown) D.close(); });
     } else {
       // Chrome: the same button shows the hidden scan window.
       const hb = $('#btnShowHelpers');
@@ -828,7 +872,7 @@
     hist = d.swf_hist && d.swf_hist.runs ? d.swf_hist : { runs: [], checks: [] };
     const oldV = d.swf_settings ? d.swf_settings._v || 1 : SWF.SETTINGS_VERSION;
     S = SWF.deepMerge(SWF.DEFAULT_SETTINGS, SWF.migrate(d.swf_settings) || {});
-    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — hands-free human checks: closed automatically, short break, then continues by itself'), 600); }
+    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — human checks: closed in 5 s, fresh tab in 10 s; if Walmart keeps asking, shown to you once'), 600); }
     SWF.Icons.hydrate(document);
     results = d.swf_results || {};
     seen = d.swf_seen || {};

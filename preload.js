@@ -13,8 +13,21 @@ contextBridge.exposeInMainWorld('desktop', {
     hide: (id) => ipcRenderer.invoke('browser:hide', id),
     close: (id) => ipcRenderer.invoke('browser:close', id),
     showAll: () => ipcRenderer.invoke('browser:showAll'),
-    openForLogin: (site) => ipcRenderer.invoke('browser:openForLogin', site)
+    openForLogin: (site) => ipcRenderer.invoke('browser:openForLogin', site),
+    showView: (id) => ipcRenderer.invoke('browser:showView', id)
   },
+  // In-app panel: Sam's Club / Walmart pages are shown inside the app window, never in a separate browser.
+  inapp: {
+    onShow: (cb) => ipcRenderer.on('inapp:show', (e, d) => cb(d)),
+    onHide: (cb) => ipcRenderer.on('inapp:hide', () => cb()),
+    onUrl: (cb) => ipcRenderer.on('inapp:url', (e, u) => cb(u)),
+    onRemeasure: (cb) => ipcRenderer.on('inapp:remeasure', () => cb()),
+    onToast: (cb) => ipcRenderer.on('inapp:toast', (e, m) => cb(m)),
+    rect: (r) => ipcRenderer.send('inapp:rect', r),
+    close: () => ipcRenderer.invoke('inapp:close'),
+    nav: (what) => ipcRenderer.invoke('inapp:nav', what)
+  },
+  viewer: { open: (url) => ipcRenderer.invoke('viewer:open', url) },
   notify: (title, body) => ipcRenderer.invoke('notify', title, body),
   keepAwake: (on) => ipcRenderer.invoke('keepAwake', on),
   setBusy: (b) => ipcRenderer.send('setBusy', b),

@@ -1,7 +1,7 @@
 // Sam's Club → Walmart Product Finder — desktop app (Electron main process)
 // Created by Engr Ataur Rahman · WhatsApp +88 01741 282813
 'use strict';
-const { app, BrowserWindow, ipcMain, Notification, shell, session, dialog, powerSaveBlocker, Menu, net } = require('electron');
+const { app, BrowserWindow, WebContentsView, ipcMain, Notification, shell, session, dialog, powerSaveBlocker, Menu, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -15,7 +15,9 @@ let mainWin = null;
 let busy = false;
 let quitting = false;
 let awakeId = null;
-const helpers = new Map(); // id -> BrowserWindow
+const helpers = new Map(); // id -> { view, title } — browsers that live INSIDE the app window (never separate windows)
+let shownId = null;          // helper currently shown in the in-app panel
+let viewerId = null;         // in-app viewer for product links
 let nextId = 1;
 
 // Identify as normal Chrome (without the "Electron" and app-name tokens).
@@ -52,9 +54,10 @@ function createMain() {
   });
   mainWin.loadFile(path.join(APP_DIR, 'app.html'));
   mainWin.once('ready-to-show', () => { mainWin.maximize(); mainWin.show(); });
-  // Product links open in the user's normal browser.
-  mainWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  mainWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } });
+  // Product links open inside the app (in-app viewer panel), not in another browser.
+  mainWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) openViewer(url); return { action: 'deny' }; });
+  mainWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https?:/i.test(url)) openViewer(url); } });
+  mainWin.on('resize', () => { if (shownId !== null) mainWin.webContents.send('inapp:remeasure'); });
   mainWin.on('close', (e) => {
     if (busy && !quitting) {
       const r = dialog.showMessageBoxSync(mainWin, { type: 'question', buttons: ['Keep scanning', 'Quit anyway'], defaultId: 0, cancelId: 0,
@@ -63,21 +66,62 @@ function createMain() {
     }
     quitting = true;
   });
-  mainWin.on('closed', () => { mainWin = null; for (const w of helpers.values()) if (!w.isDestroyed()) w.destroy(); helpers.clear(); app.quit(); });
+  mainWin.on('closed', () => { mainWin = null; for (const h of helpers.values()) { try { h.view.webContents.close(); } catch (e) { /* gone */ } } helpers.clear(); app.quit(); });
 }
 
+// A helper browser is a WebContentsView inside the main window. It stays invisible while the scan works;
+// it is shown in the in-app panel only for a human check, a sign-in, or when you ask to see it.
 function createHelper(title, partition) {
-  const w = new BrowserWindow({
-    width: 1280, height: 900, show: false, icon: ICON, title, autoHideMenuBar: true,
-    webPreferences: { partition: partition || SHOP, contextIsolation: true, sandbox: true, backgroundThrottling: false }
-  });
-  // Closing a helper only hides it — the scan keeps using it.
-  w.on('close', (e) => { if (!quitting) { e.preventDefault(); w.hide(); } });
-  w.webContents.setWindowOpenHandler(({ url }) => { w.loadURL(url); return { action: 'deny' }; });
+  const view = new WebContentsView({ webPreferences: { partition: partition || SHOP, contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+  view.setBackgroundColor('#ffffff');
+  mainWin.contentView.addChildView(view);
+  hideView(view);
+  view.webContents.setWindowOpenHandler(({ url }) => { view.webContents.loadURL(url); return { action: 'deny' }; });
+  view.webContents.setAudioMuted(true);
   const id = nextId++;
-  helpers.set(id, w);
-  w.on('closed', () => helpers.delete(id));
-  return { id, w };
+  helpers.set(id, { view, title });
+  view.webContents.on('destroyed', () => { helpers.delete(id); if (shownId === id) panelClosed(); });
+  return { id, view, w: view };
+}
+function hideView(view) {
+  if (typeof view.setVisible === 'function') view.setVisible(false);
+  const b = mainWin ? mainWin.getContentBounds() : { width: 1280, height: 900 };
+  // keep a normal page size so pages lay out as in a real browser, but invisible
+  view.setBounds({ x: 0, y: 0, width: Math.max(800, b.width), height: Math.max(600, b.height) });
+  if (typeof view.setVisible !== 'function') view.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+}
+function panelClosed() {
+  shownId = null;
+  if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('inapp:hide');
+}
+// Show a helper in the in-app panel. The app page draws the panel and reports where the browser goes.
+function showInPanel(id, reason) {
+  const h = helpers.get(id);
+  if (!h || !mainWin) return false;
+  if (shownId !== null && shownId !== id) { const o = helpers.get(shownId); if (o) hideView(o.view); }
+  shownId = id;
+  const list = [...helpers.entries()].filter(([k]) => k !== viewerId || k === id).map(([k, v]) => ({ id: k, title: v.title }));
+  mainWin.webContents.send('inapp:show', { id, title: h.title, reason: reason || '', list, url: h.view.webContents.getURL(), viewer: id === viewerId });
+  if (mainWin.isMinimized()) mainWin.restore();
+  return true;
+}
+function placeShown(r) {
+  const h = helpers.get(shownId);
+  if (!h || !r) return;
+  const z = mainWin.webContents.getZoomFactor ? mainWin.webContents.getZoomFactor() : 1;
+  h.view.setBounds({ x: Math.round(r.x * z), y: Math.round(r.y * z), width: Math.max(200, Math.round(r.w * z)), height: Math.max(200, Math.round(r.h * z)) });
+  if (typeof h.view.setVisible === 'function') h.view.setVisible(true);
+  mainWin.contentView.addChildView(h.view);   // bring to front
+}
+async function openViewer(url) {
+  if (viewerId === null || !helpers.get(viewerId)) {
+    const { id } = createHelper('Product page', SHOP);
+    viewerId = id;
+  }
+  const h = helpers.get(viewerId);
+  showInPanel(viewerId, 'Product page');
+  await load(h.view, url, 30000);
+  if (shownId === viewerId) mainWin.webContents.send('inapp:url', h.view.webContents.getURL());
 }
 
 function withTimeout(p, ms) {
@@ -87,7 +131,7 @@ async function load(w, url, ms) {
   const r = await withTimeout(w.webContents.loadURL(url).then(() => true).catch(() => 'error'), ms || 40000);
   return r === true;
 }
-const helper = (id) => { const w = helpers.get(id); if (!w || w.isDestroyed()) throw new Error('Browser window was closed'); return w; };
+const helper = (id) => { const h = helpers.get(id); if (!h || h.view.webContents.isDestroyed()) throw new Error('Browser was closed'); return h.view; };
 
 // ---------------- IPC ----------------
 ipcMain.handle('browser:open', async (e, key, url) => {
@@ -98,7 +142,7 @@ ipcMain.handle('browser:open', async (e, key, url) => {
   await load(w, url);
   return id;
 });
-ipcMain.handle('browser:alive', (e, id) => { const w = helpers.get(id); return !!(w && !w.isDestroyed()); });
+ipcMain.handle('browser:alive', (e, id) => { const h = helpers.get(id); return !!(h && !h.view.webContents.isDestroyed()); });
 ipcMain.handle('browser:navigate', async (e, id, url, ms) => load(helper(id), url, ms));
 ipcMain.handle('browser:call', async (e, id, fn, args) => {
   if (!/^__swf(ReadPage|FetchPage|IsBlocked)$/.test(fn)) throw new Error('Not allowed');
@@ -106,25 +150,59 @@ ipcMain.handle('browser:call', async (e, id, fn, args) => {
   return helper(id).webContents.executeJavaScript(code, false);
 });
 ipcMain.handle('browser:show', (e, id) => {
-  const w = helper(id);
-  w.show(); w.focus(); w.moveTop();
-  if (process.platform === 'win32') w.flashFrame(true);
+  helper(id);
+  showInPanel(id, 'check');
+  if (!mainWin.isFocused()) { if (process.platform === 'win32') mainWin.flashFrame(true); mainWin.show(); }
   return true;
 });
-ipcMain.handle('browser:hide', (e, id) => { const w = helpers.get(id); if (w && !w.isDestroyed()) w.hide(); if (mainWin) mainWin.focus(); return true; });
-ipcMain.handle('browser:close', (e, id) => { const w = helpers.get(id); if (w && !w.isDestroyed()) w.destroy(); helpers.delete(id); return true; });
+ipcMain.handle('browser:hide', (e, id) => {
+  const h = helpers.get(id);
+  if (h) hideView(h.view);
+  if (shownId === id) panelClosed();
+  return true;
+});
+ipcMain.handle('browser:close', (e, id) => {
+  const h = helpers.get(id);
+  if (h) { try { mainWin.contentView.removeChildView(h.view); } catch (err) { /* ignore */ } try { h.view.webContents.close(); } catch (err) { /* ignore */ } }
+  helpers.delete(id);
+  if (shownId === id) panelClosed();
+  return true;
+});
 ipcMain.handle('browser:showAll', () => {
-  if (!helpers.size) { dialog.showMessageBox(mainWin, { message: 'No helper browsers are open yet. Start a scan, or use Tools → "Built-in browsers" to sign in.' }); return false; }
-  for (const w of helpers.values()) if (!w.isDestroyed()) w.show();
+  const ids = [...helpers.keys()].filter((k) => k !== viewerId);
+  if (!ids.length) { mainWin.webContents.send('inapp:toast', 'No scan browsers are open yet — start a scan, or sign in from Tools.'); return false; }
+  showInPanel(ids[0], 'browsers');
   return true;
 });
+ipcMain.handle('browser:showView', (e, id) => showInPanel(id, 'browsers'));
 ipcMain.handle('browser:openForLogin', async (e, site) => {
   const url = site === 'walmart' ? 'https://www.walmart.com/account/login' : 'https://www.samsclub.com/login';
-  const { w } = createHelper(`${site === 'walmart' ? 'Walmart' : "Sam's Club"} — sign in`);
-  w.show();
-  await load(w, url);
+  const { id, view } = createHelper(`${site === 'walmart' ? 'Walmart' : "Sam's Club"} — sign in`, SHOP);
+  showInPanel(id, 'login');
+  await load(view, url);
   return true;
 });
+// in-app panel
+ipcMain.on('inapp:rect', (e, r) => placeShown(r));
+ipcMain.handle('inapp:close', () => {
+  const id = shownId;
+  const h = helpers.get(id);
+  if (h) {
+    if (id === viewerId || /sign in/.test(h.title)) { try { mainWin.contentView.removeChildView(h.view); h.view.webContents.close(); } catch (err) { /* ignore */ } helpers.delete(id); if (id === viewerId) viewerId = null; }
+    else hideView(h.view);
+  }
+  panelClosed();
+  return true;
+});
+ipcMain.handle('inapp:nav', (e, what) => {
+  const h = helpers.get(shownId); if (!h) return false;
+  const wc = h.view.webContents;
+  if (what === 'back') { const nh = wc.navigationHistory; if (nh ? nh.canGoBack() : wc.canGoBack()) (nh ? nh.goBack() : wc.goBack()); }
+  if (what === 'reload') wc.reload();
+  if (what === 'external') shell.openExternal(wc.getURL());
+  return true;
+});
+ipcMain.handle('viewer:open', (e, url) => { if (/^https?:/i.test(url)) openViewer(url); return true; });
 
 ipcMain.handle('notify', (e, title, body) => {
   try { if (Notification.isSupported()) new Notification({ title, body, icon: ICON }).show(); } catch (err) { /* optional */ }
@@ -205,11 +283,16 @@ function smokeTest() {
           res.helperOpened = !!id;
           res.readCall = await window.desktop.browser.call(id, '__swfIsBlocked', []);
           res.helperOk = true;
+          await window.desktop.browser.show(id);
+          await new Promise((r) => setTimeout(r, 800));
+          res.panelShown = getComputedStyle(document.getElementById('inapp')).display !== 'none';
+          await window.desktop.browser.hide(id);
           await window.desktop.browser.close(id);
         } catch (e) { res.helperError = String(e && e.message || e); }
         return res;
       })()`);
-      finish({ ok: r.desktop && r.startBtn && r.helperOk === true, ...r });
+      r.windows = BrowserWindow.getAllWindows().length;   // must stay 1: no separate browser windows
+      finish({ ok: r.desktop && r.startBtn && r.helperOk === true && r.panelShown === true && r.windows === 1, ...r });
     } catch (e) { finish({ ok: false, reason: String(e) }); }
   }, 4000));
 }

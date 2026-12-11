@@ -2,8 +2,8 @@
 (function (g) {
   'use strict';
 
-  const VERSION = '7.4.0';
-  const SETTINGS_VERSION = 10;
+  const VERSION = '7.8.0';
+  const SETTINGS_VERSION = 13;
 
   // Source categories: each one is a set of Sam's Club search keywords plus the
   // Walmart referral group used when Walmart's own category can't be read.
@@ -83,12 +83,14 @@
       walmartCandidates: 8,
       poolPages: 2,             // Walmart result pages loaded per keyword for the fast keyword pool
       onCheck: 'auto',          // auto = hands-free (close the check, short break, continue) | ask = show it to me
-      breakMin: 5,              // first hands-free break in minutes (grows 1.6× each time, max 60)
-      maxBreaks: 6,             // hands-free breaks in a row before the scan stops
+      closeSec: 5,              // hands-free: close the check page after N seconds
+      breakSec: 10,             // hands-free: open a fresh tab N seconds later
+      quickRetries: 3,          // quick close/reopen tries in a row
+      afterRetries: 'ask',      // then: ask = show me the check once | wait = keep waiting by itself (longer each time)
       hiddenScan: true,         // Chrome: helper tabs in a minimized window (pops up only for human checks)
       dualChannel: false,       // Desktop: two separate Walmart browser profiles in parallel
       cacheHours: 12,           // reuse Walmart pages read in the last N hours (also across scans) — much faster repeat scans
-      depth: 'normal'           // normal (pool + per-product search) | quick (keyword pool only — fastest)
+      depth: 'smart',          // smart (search promising products) | normal (every product) | quick (keyword pool only)
     },
     filters: {
       samsMin: 5, samsMax: 10,
@@ -242,6 +244,23 @@
       saved.search.onCheck = 'auto';
       if (!saved.search.breakMin) saved.search.breakMin = 5;
       if (!saved.search.maxBreaks) saved.search.maxBreaks = 6;
+    }
+    if (v < 11) {
+      saved.search = saved.search || {};
+      saved.search.breakSec = 10;
+      saved.search.maxBreaks = 10;
+      delete saved.search.breakMin;
+    }
+    if (v < 12) {
+      saved.search = saved.search || {};
+      if (!saved.search.depth || saved.search.depth === 'normal') saved.search.depth = 'smart';
+      if (saved.search.speed === 'turbo') saved.search.speed = 'fast';
+      saved.search.poolSearch = true;
+    }
+    if (v < 13) {
+      saved.search = saved.search || {};
+      Object.assign(saved.search, { onCheck: 'auto', closeSec: 5, breakSec: 10, quickRetries: 3, afterRetries: 'ask' });
+      delete saved.search.maxBreaks;
     }
     if (saved.filters && saved.filters.strictness === 'balanced') saved.filters.strictness = 'smart';
     saved._v = SETTINGS_VERSION;

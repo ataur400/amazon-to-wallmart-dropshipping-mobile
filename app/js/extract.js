@@ -76,6 +76,20 @@
     return null;
   }
 
+  // Sam's Club "Instant Savings": regular (was) price, savings and end date when the page has them.
+  function dealOf(o, price, json, badges) {
+    const pi = o.priceInfo || {};
+    const num = (v) => toNum(v && typeof v === 'object' ? (v.price ?? v.amount ?? v.priceString ?? v.value) : v);
+    let was = null;
+    for (const c of [pi.wasPrice, pi.listPrice, pi.strikethroughPrice, pi.originalPrice, pi.regularPrice, pi.beforeSavingsPrice, o.wasPrice, o.listPrice]) { const n = num(c); if (n && price && n > price + 0.01) { was = n; break; } }
+    if (!was) {
+      for (const c of [pi.savingsAmount, pi.savings, pi.instantSavings, o.savingsAmount, o.savings]) { const n = num(c); if (n && n > 0.01 && price) { was = +(price + n).toFixed(2); break; } }
+    }
+    const tagged = /instant\s*savings|savings|price drop|clearance/i.test(badges);
+    const m = json.match(/"(?:savingsEndDate|endDate|offerEndDate|promoEndDate|instantSavingsEndDate)"\s*:\s*"([^"]{8,30})"/);
+    return { wasPrice: was, savings: was ? +(was - price).toFixed(2) : null, isDeal: !!was || tagged, dealEnds: m ? m[1].slice(0, 10) : '' };
+  }
+
   function imageOf(o) {
     const ii = o.imageInfo || {};
     let u = ii.thumbnailUrl || (ii.allImages && ii.allImages[0] && ii.allImages[0].url) || o.image || o.imageUrl || o.thumbnailUrl || (o.images && o.images[0] && (o.images[0].url || o.images[0]));
@@ -120,7 +134,8 @@
       shippingUnavailable: /shipping not available|not available for shipping|in[- ]club only/i.test(badges),
       sponsored: !!(o.isSponsoredFlag || o.isSponsored || /"sponsored"\s*:\s*true/i.test(json.slice(0, 3000))),
       variantCount: toNum(o.variantCount) || 0,
-      sales: salesSignal(json)
+      sales: salesSignal(json),
+      ...dealOf(o, priceOf(o), json, badges)
     };
   }
 
