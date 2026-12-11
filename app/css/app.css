@@ -573,3 +573,15 @@ body.m-split .split-only{display:block}
 body.is-desktop .desktop-only{display:inherit!important}
 body.is-desktop .hist-btn.desktop-only{display:inline-flex!important}
 body.is-desktop .card.desktop-only{display:block!important}
+
+/* v7.2 sold-by + brand */
+.soldby{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.soldby .sb-l{font-size:12px;font-weight:700;color:var(--muted,#64748b);margin-right:2px}
+.sb-opt{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid rgba(99,102,241,.25);background:rgba(255,255,255,.7);font-size:12.5px;font-weight:650;cursor:pointer}
+.sb-opt:has(input:checked){background:linear-gradient(180deg,#eef2ff,#e0e7ff);border-color:#6366f1;color:#3730a3}
+.sb-opt input{accent-color:#4f46e5}
+.soldtag{display:inline-block;margin-top:3px;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700}
+.soldtag.wm{background:#fee2e2;color:#b91c1c}.soldtag.ot{background:#dcfce7;color:#166534}.soldtag.mix{background:#fef3c7;color:#92400e}
+.brandtag{display:inline-block;margin-top:4px;font-size:11px;color:#475569}
+.brandtag b{color:#0f172a}
+.lnk.ban{background:#fff1f2;color:#be123c;border-color:#fecdd3}

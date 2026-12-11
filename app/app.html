@@ -112,6 +112,7 @@
         <label class="fld"><span><i class="gi" data-i="layers" data-c="teal" data-s="xs"></i>Parallel Walmart checks</span><select data-k="search.parallel"><option value="1">1 at a time</option><option value="2">2 at a time — recommended</option><option value="3">3 at a time</option><option value="4">4 at a time</option></select></label>
         <label class="fld"><span><i class="gi" data-i="list" data-c="blue" data-s="xs"></i>Walmart results compared per item</span><input type="number" min="1" max="20" data-k="search.walmartCandidates"></label>
         <label class="fld"><span><i class="gi" data-i="calendar" data-c="pink" data-s="xs"></i>Skip items checked in last (days)</span><input type="number" min="0" data-k="search.skipSeenDays"></label>
+        <label class="fld"><span><i class="gi" data-i="clock" data-c="teal" data-s="xs"></i>Reuse Walmart pages for</span><select data-k="search.cacheHours"><option value="0">Off — always reload</option><option value="6">6 hours</option><option value="12">12 hours — recommended</option><option value="24">24 hours — fastest repeat scans</option></select></label>
         <label class="fld"><span><i class="gi" data-i="rocket" data-c="orange" data-s="xs"></i>Search depth</span><select data-k="search.depth"><option value="normal">Normal — keyword pool + search each product</option><option value="quick">Quick — keyword pool only (3–5× faster)</option></select></label>
         <label class="fld"><span><i class="gi" data-i="layers" data-c="blue" data-s="xs"></i>Walmart pages per keyword (pool)</span><input type="number" min="1" max="5" data-k="search.poolPages"></label>
       </div>
@@ -127,7 +128,7 @@
         <label class="fld"><span>Cool-down retries before stopping</span><input type="number" min="0" max="20" data-k="search.coolDownTries"></label></div>
         <label class="chk"><input type="checkbox" data-k="search.notify"> Desktop notification for checks and when a scan finishes</label>
       </div>
-      <p class="hint"><i class="gi" data-i="info" data-c="slate" data-s="xs"></i>Repeat searches are cached for 30 minutes and the next Sam's Club page loads while Walmart is checked. Pace slows down automatically after errors. If a site shows a "Robot or human?" check, the scan pauses so you can complete it yourself.</p>
+      <p class="hint"><i class="gi" data-i="info" data-c="slate" data-s="xs"></i>Walmart pages are reused for the hours you choose (also in later scans) and the next Sam's Club page loads while Walmart is checked. Pace slows down automatically after errors. If a site shows a "Robot or human?" check, the scan pauses so you can complete it yourself.</p>
     </div>
   </div>
 
@@ -154,7 +155,10 @@
       </div>
       <div class="fbox t-purple"><h3><i class="gi" data-i="users" data-c="purple" data-s="md"></i><b>04</b> Walmart competition</h3>
         <div class="pair"><label class="fld"><span><i class="gi" data-i="users" data-c="purple" data-s="xs"></i>Min sellers</span><input type="number" data-k="filters.minSellers"></label><label class="fld"><span><i class="gi" data-i="users" data-c="purple" data-s="xs"></i>Max sellers</span><input type="number" data-k="filters.maxSellers"></label></div>
-        <label class="chk"><input type="checkbox" data-k="filters.excludeWalmartSeller"><i class="gi" data-i="ban" data-c="red" data-s="xs"></i> Skip if Walmart.com itself sells it</label>
+        <div class="soldby"><span class="sb-l">Sold by</span>
+          <label class="sb-opt"><input type="checkbox" data-k="filters.soldByOthers"><i class="gi" data-i="users" data-c="green" data-s="xs"></i> Other sellers</label>
+          <label class="sb-opt"><input type="checkbox" data-k="filters.soldByWalmart"><i class="gi" data-i="cart" data-c="blue" data-s="xs"></i> Walmart</label></div>
+        <p class="hint">Keep only “Other sellers” ticked to skip every listing Walmart.com sells itself (buy box or another offer).</p>
       </div>
       <div class="fbox t-teal"><h3><i class="gi" data-i="image" data-c="teal" data-s="md"></i><b>05</b> Product match</h3>
         <label class="fld"><span><i class="gi" data-i="shield" data-c="teal" data-s="xs"></i>Match mode</span><select data-k="filters.strictness"><option value="smart">Smart — near-identical (~95%) accepted</option><option value="strict">Strict — everything must match</option><option value="loose">Loose — most results, check manually</option></select></label>
@@ -205,6 +209,10 @@
         <label class="fld"><span>Highest listing risk to keep</span><select data-k="compliance.maxRisk"><option value="low">Low only — safest</option><option value="medium">Up to Medium — recommended</option><option value="high">Up to High — show everything</option></select></label>
         <label class="fld mt8"><span>Category needs approval I don't have</span><select data-k="compliance.missingApproval"><option value="flag">Keep &amp; mark Medium risk</option><option value="drop">Treat as High risk</option></select></label>
         <label class="chk"><input type="checkbox" data-k="compliance.brandSellerRisk"> High risk when the brand itself holds the Walmart listing</label>
+        <label class="fld mt8"><span>Brand complaint protection</span><select data-k="compliance.brandGuard">
+          <option value="strict">Strict — only listings where 3+ resellers already sell (safest)</option>
+          <option value="normal">Normal — brand-owned listings, brand shops &amp; watch list (recommended)</option>
+          <option value="off">Off — only my avoid list</option></select></label>
       </div>
       <div class="fbox t-blue">
         <h3><i class="gi" data-i="check" data-c="blue" data-s="md"></i>My Walmart approvals</h3>
@@ -223,7 +231,13 @@
       <div class="fbox t-orange">
         <h3><i class="gi" data-i="ban" data-c="orange" data-s="md"></i>Brands to avoid</h3>
         <label class="fld"><span>Never show these brands <em>(one per line or comma separated)</em></span><textarea rows="5" data-k="compliance.avoidBrands" placeholder="e.g. a brand that sent you a complaint"></textarea></label>
-        <p class="hint">Tip: open a product → "Avoid this brand" adds it here in one click.</p>
+        <label class="chk"><input type="checkbox" data-k="compliance.hideAvoided"> Hide results of these brands right away</label>
+        <p class="hint">Got a complaint? Click the 🚫 Brand button on the product — the brand is added here and never shown again.</p>
+      </div>
+      <div class="fbox t-pink">
+        <h3><i class="gi" data-i="eye" data-c="pink" data-s="md"></i>Brand watch list</h3>
+        <label class="fld"><span>Brands known for strict reseller enforcement <em>(High risk; edit freely)</em></span><textarea rows="5" data-k="compliance.watchBrands"></textarea></label>
+        <p class="hint">Starter list of brands resellers often report for authorized-seller rules or IP complaints. Not checked when protection is Off.</p>
       </div>
     </div>
   </details>
@@ -401,6 +415,7 @@
       <div class="btn-col">
         <button class="btn3d b-slate" id="btnBackup"><i class="gi" data-i="download" data-c="blue" data-s="sm"></i>Back up settings</button>
         <label class="btn3d b-slate" for="restoreFile"><i class="gi" data-i="upload" data-c="green" data-s="sm"></i>Restore settings…</label><input type="file" id="restoreFile" accept=".json" hidden>
+        <button class="btn3d b-slate" id="btnClearCache"><i class="gi" data-i="layers" data-c="teal" data-s="sm"></i><span>Clear saved Walmart pages (<span id="cacheCount">0</span>)</span></button>
         <button class="btn3d b-slate" id="btnClearSeen"><i class="gi" data-i="clock" data-c="orange" data-s="sm"></i><span>Forget checked-item history (<span id="seenCount">0</span>)</span></button>
         <button class="btn3d b-red" id="btnReset"><i class="gi" data-i="refresh" data-c="red" data-s="sm"></i><span>Reset all settings to defaults</span></button>
       </div>

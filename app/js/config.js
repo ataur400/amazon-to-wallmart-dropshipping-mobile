@@ -2,8 +2,8 @@
 (function (g) {
   'use strict';
 
-  const VERSION = '7.1.0';
-  const SETTINGS_VERSION = 7;
+  const VERSION = '7.2.0';
+  const SETTINGS_VERSION = 8;
 
   // Source categories: each one is a set of Sam's Club search keywords plus the
   // Walmart referral group used when Walmart's own category can't be read.
@@ -54,6 +54,13 @@
 
   const DEFAULT_EXCLUDE = 'frozen, refrigerated, fresh, perishable, ice cream, alcohol, wine, beer, tobacco, gift card, membership, live plant, propane, aerosol, lithium, firearm, ammunition';
 
+  // Brands widely reported by resellers for strict authorized-seller programs or frequent IP complaints.
+  // Starter list — edit it freely in Listing safety.
+  const WATCH_BRANDS = ['Apple', 'Nike', 'Adidas', 'Under Armour', 'Lego', 'Disney', 'Marvel', 'Star Wars', 'Pokemon', 'Nintendo',
+    'Yeti', 'Hydro Flask', 'Stanley', 'Owala', 'Crocs', 'Olaplex', 'Dyson', 'Bose', 'Beats', 'JBL', 'Vitamix', 'KitchenAid', 'Ninja',
+    'Shark', 'Anker', 'OtterBox', 'Keurig', 'Nespresso', 'Fitbit', 'Garmin', 'Theragun', 'Burt\'s Bees', 'CeraVe', 'La Roche-Posay',
+    'Neutrogena', 'Oral-B', 'Philips Sonicare', 'Waterpik', 'Rubbermaid', 'Melissa & Doug', 'Squishmallows', 'Funko', 'Hasbro', 'Mattel'].join('\n');
+
   const DEFAULT_SETTINGS = {
     _v: SETTINGS_VERSION,
     preset: '',
@@ -75,6 +82,7 @@
       notify: true,
       walmartCandidates: 8,
       poolPages: 2,             // Walmart result pages loaded per keyword for the fast keyword pool
+      cacheHours: 12,           // reuse Walmart pages read in the last N hours (also across scans) — much faster repeat scans
       depth: 'normal'           // normal (pool + per-product search) | quick (keyword pool only — fastest)
     },
     filters: {
@@ -83,7 +91,8 @@
       minReviews: 100, minRating: 0,
       minMonthlySales: 500, unknownSales: 'flag',   // flag | drop
       minSellers: 1, maxSellers: 15,
-      excludeWalmartSeller: true,
+      soldByOthers: true,       // keep listings sold by other (third-party) sellers
+      soldByWalmart: false,     // keep listings Walmart.com sells itself (off = never compete with Walmart)
       maxWeightLb: 3,
       strictness: 'smart',      // strict | smart | loose
       matchMin: 75,             // overall match confidence needed (%)
@@ -119,6 +128,9 @@
       missingApproval: 'flag',  // flag (medium risk) | drop (high risk) when a category needs Walmart pre-approval you don't have
       approvals: { ingestible: false, supplements: false, topical: false, beauty: false, otc: false, medical: false, fragrance: false, pet: false },
       brandSellerRisk: true,    // treat listings held by the brand itself as high risk
+      brandGuard: 'normal',     // off | normal | strict — protection against brand-owner complaints
+      watchBrands: WATCH_BRANDS, // brands known for strict reseller enforcement (editable)
+      hideAvoided: true,        // hide results of avoided brands right away
       avoidBrands: ''           // brands that complained or that you never want to sell (one per line or comma separated)
     },
     costs: {
@@ -201,11 +213,23 @@
       if (old.apiKey) { saved.ai.providers.anthropic = { key: old.apiKey, model: old.model || 'claude-haiku-5-5' }; saved.ai.provider = 'anthropic'; }
       delete saved.ai.apiKey; delete saved.ai.model;
     }
+    if (v < 8) {
+      if (saved.filters) {
+        saved.filters.soldByOthers = true;
+        saved.filters.soldByWalmart = saved.filters.excludeWalmartSeller === false;
+        delete saved.filters.excludeWalmartSeller;
+      }
+      saved.compliance = saved.compliance || {};
+      if (!saved.compliance.brandGuard) saved.compliance.brandGuard = 'normal';
+      if (saved.compliance.watchBrands === undefined) saved.compliance.watchBrands = WATCH_BRANDS;
+      saved.search = saved.search || {};
+      if (!saved.search.cacheHours) saved.search.cacheHours = 12;
+    }
     if (saved.filters && saved.filters.strictness === 'balanced') saved.filters.strictness = 'smart';
     saved._v = SETTINGS_VERSION;
     return saved;
   }
 
   g.SWF = g.SWF || {};
-  Object.assign(g.SWF, { VERSION, SETTINGS_VERSION, migrate, CATEGORIES, REFERRAL_RULES, CATEGORY_PATH_MAP, DEFAULT_SETTINGS, SPEEDS, WALMART_SELLER_ID, deepMerge });
+  Object.assign(g.SWF, { VERSION, SETTINGS_VERSION, migrate, CATEGORIES, REFERRAL_RULES, CATEGORY_PATH_MAP, DEFAULT_SETTINGS, SPEEDS, WALMART_SELLER_ID, WATCH_BRANDS, deepMerge });
 })(typeof window !== 'undefined' ? window : globalThis);

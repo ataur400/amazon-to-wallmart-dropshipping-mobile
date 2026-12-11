@@ -87,7 +87,7 @@
     async page(site, url, kind, wantedId, attempt = 1, worker = 0) {
       this.beat();
       const hit = this.cache.get(url);
-      if (hit && Date.now() - hit.t < 30 * 60000) return hit.res;
+      if (hit && Date.now() - hit.t < this.cacheTtl(kind)) { this.stats.cacheHits = (this.stats.cacheHits || 0) + 1; return hit.res; }
       await this.checkpoint();
       if (this.state === 'stopping') return null;
       await this.pace_(site);
@@ -123,6 +123,7 @@
       }
 
       if (res && res.blocked) {
+        this.okStreak = 0;
         this.pace[site] = Math.min(4, this.pace[site] * 1.8);
         const ok = await this.waitForHuman(site, tabId, url);
         if (ok === 'skip') return { ok: false, skipped: true, error: 'Skipped after repeated human checks', items: [] };
@@ -136,11 +137,38 @@
         this.log(`${site === 'sams' ? "Sam's Club" : 'Walmart'}: ${res && res.error ? res.error : 'page failed'} (${url})`, 'error');
         return res;
       }
-      this.pace[site] = Math.max(1, this.pace[site] * 0.9);
+      // Smooth run: speed up a little (never below 85% of the chosen speed); any problem slows down again.
+      this.okStreak = (this.okStreak || 0) + 1;
+      this.pace[site] = Math.max(this.okStreak > 25 ? 0.85 : 1, this.pace[site] * 0.9);
       this.coolTries = 0;
-      this.cache.set(url, { t: Date.now(), res });
+      this.cache.set(url, { t: Date.now(), res, kind });
       if (this.cache.size > 3000) this.cache.delete(this.cache.keys().next().value);
       return res;
+    }
+
+    // Walmart pages are reused for `cacheHours` (also across scans); Sam's search pages for 30 minutes (prices change).
+    cacheTtl(kind) {
+      const h = Number(this.h.getSettings().search.cacheHours) || 0;
+      return /^walmart/.test(kind || '') && h > 0 ? h * 3600000 : 30 * 60000;
+    }
+
+    // Saved between scans so repeat scans skip pages already read.
+    exportCache() {
+      const out = {}; let n = 0;
+      const now = Date.now();
+      for (const [url, e] of [...this.cache.entries()].reverse()) {
+        if (!/^walmart/.test(e.kind || '') || now - e.t > this.cacheTtl(e.kind) || !e.res || !e.res.ok) continue;
+        const res = e.kind === 'walmart-search' ? { ...e.res, items: (e.res.items || []).slice(0, 12) } : e.res;
+        out[url] = { t: e.t, kind: e.kind, res };
+        if (++n >= 2500) break;
+      }
+      return out;
+    }
+    importCache(obj) {
+      if (!obj) return 0;
+      const now = Date.now(); let n = 0;
+      for (const url of Object.keys(obj)) { const e = obj[url]; if (e && e.res && now - e.t < this.cacheTtl(e.kind)) { this.cache.set(url, e); n++; } }
+      return n;
     }
 
     readTab(tabId, kind, wantedId) {
@@ -496,7 +524,15 @@
         .reduce((a, b) => (b.profit > a.profit ? b : a));
       if (optimistic.profit < F.minProfit) return { passed: false, wm, reason: `Below minimum profit even at lightest weight ($${optimistic.profit.toFixed(2)})` };
       if (wm.reviews && wm.reviews < F.minReviews && F.minReviews > 0) return { passed: false, wm, reason: `Only ${wm.reviews} Walmart reviews (min ${F.minReviews})` };
-      if (F.excludeWalmartSeller && wm.walmartIsSeller) return { passed: false, wm, reason: 'Walmart.com sells this item (buy box risk)' };
+      const sb0 = soldByFail(wm, F);
+      if (sb0) return { passed: false, wm, reason: sb0 };
+      // Brand protection before opening the item page (risk only grows with more details, so this is safe to decide now)
+      const risk0 = SWF.Risk.assess({ sams: it, wm, split, categoryId: job.catId }, S);
+      if (!SWF.Risk.allowed(risk0.level, (S.compliance || {}).maxRisk)) {
+        const w0 = risk0.items.find((x) => x.sev === 'block') || risk0.items.find((x) => x.sev === 'high') || risk0.items.find((x) => x.sev === 'medium');
+        this.stats.earlySkips = (this.stats.earlySkips || 0) + 1;
+        return { passed: false, wm, reason: `Listing risk ${risk0.level}: ${w0 ? w0.text : ''}` };
+      }
 
       // 4) Walmart item page — sellers, weight, category, reviews, sales signal
       const ires = await this.page('walmart', S.advanced.walmartItemUrl.replace('{id}', wm.id), 'walmart-item', wm.id, 1, worker);
@@ -533,7 +569,8 @@
       if (!calc.weightKnown) flags.push(`Weight not found — used ${S.costs.fallbackWeightLb} lb`);
       if (F.minReviews > 0 && (wm.reviews || 0) < F.minReviews) fails.push(`Reviews ${wm.reviews || 0} < ${F.minReviews}`);
       if (F.minRating > 0 && wm.rating && wm.rating < F.minRating) fails.push(`Rating ${wm.rating} < ${F.minRating}`);
-      if (F.excludeWalmartSeller && wm.walmartIsSeller) fails.push('Walmart.com sells this item (buy box risk)');
+      const sb1 = soldByFail(wm, F);
+      if (sb1) fails.push(sb1);
       if (wm.sellerCount !== null && wm.sellerCount !== undefined) {
         if (wm.sellerCount < F.minSellers) fails.push(`${wm.sellerCount} seller(s) < ${F.minSellers}`);
         if (wm.sellerCount > F.maxSellers) fails.push(`${wm.sellerCount} sellers > ${F.maxSellers}`);
@@ -577,7 +614,7 @@
         key: `${it.id}_${wm.id}${split ? '_split' : ''}`, foundAt: Date.now(), keyword: job.keyword, category: job.category, mode: variant, split: splitInfo,
         sams: { id: it.id, name: it.name, price: it.price, url: it.url, image: it.image, rating: it.rating, reviews: it.reviews, unitPrice: it.unitPrice, brand: it.brand },
         walmart: { id: wm.id, name: wm.name, price: wm.price, url: `https://www.walmart.com/ip/${wm.id}`, image: wm.image, rating: wm.rating, reviews: wm.reviews || 0,
-          sellerName: wm.sellerName, sellerCount: wm.sellerCount ?? null, walmartIsSeller: !!wm.walmartIsSeller, weightLb: wm.weightLb ?? null, weightLabel: wm.weightLabel || '',
+          sellerName: wm.sellerName, sellerCount: wm.sellerCount ?? null, walmartIsSeller: !!wm.walmartIsSeller, walmartInOffers: !!wm.walmartInOffers, brandShop: !!wm.brandShop, weightLb: wm.weightLb ?? null, weightLabel: wm.weightLabel || '',
           dimensions: wm.dimensions || '', categoryPath: wm.categoryPath || '', sales: wm.sales || null, fulfillment: wm.fulfillment || '' },
         match: { score: match.score, checks: match.checks, agree: match.agree }, image, group, calc: stripFns(calc),
         status: fails.length ? 'fail' : 'pass', fails, flags, score, risk, brand: risk.brand, ai
@@ -603,6 +640,17 @@
       const s = match.score / 100 * 30 + profitPart * 22 + roiPart * 13 + demand * 17 + comp * 8 + img * 10;
       return Math.round(s);
     }
+  }
+
+  // Seller filter: "Sold by other sellers" / "Sold by Walmart". Returns a drop reason or null.
+  function soldByFail(wm, F) {
+    const others = F.soldByOthers !== false, walmart = !!F.soldByWalmart;
+    if (others && walmart) return null;
+    const wmSells = !!(wm.walmartIsSeller || wm.walmartInOffers);
+    if (walmart && !others) return wmSells ? null : 'Not sold by Walmart (you chose "Sold by Walmart" only)';
+    if (wm.walmartIsSeller) return 'Sold by Walmart.com — skipped (you only sell where Walmart does not)';
+    if (wm.walmartInOffers) return 'Walmart.com is also a seller on this listing — skipped';
+    return null;
   }
 
   function stripFns(o) { const c = {}; for (const k in o) if (typeof o[k] !== 'function') c[k] = o[k]; return c; }

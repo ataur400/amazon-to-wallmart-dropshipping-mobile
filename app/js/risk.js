@@ -53,6 +53,17 @@
     return [...found];
   }
 
+  // Does the seller name belong to the brand? ("Splenda" vs "Splenda Brand Store", "Kind Snacks" vs "KIND LLC")
+  function brandOwnsListing(brand, sellerName) {
+    const n = (x) => String(x || '').toLowerCase().replace(/[®™'’.]/g, '').replace(/&/g, ' and ').replace(/\b(inc|llc|co|corp|company|official|store|shop|brand|brands|usa|us)\b/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const b = n(brand), sl = n(sellerName);
+    if (!b || !sl || /^walmart( com)?$/.test(sl)) return false;
+    const bf = b.split(' ')[0], sf = sl.split(' ')[0];
+    if (bf.length > 2 && (` ${sl} `).includes(` ${bf} `)) return true;
+    if (sf.length > 3 && (` ${b} `).includes(` ${sf} `)) return true;
+    return b.replace(/ /g, '') === sl.replace(/ /g, '');
+  }
+
   function brandOf(sams, wm) {
     const b = (sams.brand || wm.brand || '').trim();
     if (b) return b;
@@ -92,17 +103,26 @@
     // 3) Brand / IP complaint risk
     const brand = brandOf(sams, wm);
     const bl = brand.toLowerCase();
-    const avoid = String(C.avoidBrands || '').split(/[\n,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
-    const hitAvoid = avoid.find((a) => a && (bl.includes(a) || text.toLowerCase().includes(a)));
+    const lowText = text.toLowerCase();
+    const guard = C.brandGuard || 'normal';                // off | normal | strict
+    const list = (v) => String(v || '').split(/[\n,]+/).map((x) => x.trim().toLowerCase()).filter((x) => x.length > 1);
+    const hitIn = (arr) => arr.find((a) => bl === a || bl.startsWith(a + ' ') || new RegExp('(^|[^a-z0-9])' + a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z0-9]|$)').test(lowText));
+    const hitAvoid = hitIn(list(C.avoidBrands));
     if (hitAvoid) add('block', `Brand on your avoid list: "${hitAvoid}"`);
     if (WALMART_OWN.test(text)) add('high', 'Walmart / Sam\'s Club private-label brand (trademark owned by Walmart) — high complaint & approval risk');
-    const sellerName = String(wm.sellerName || '').toLowerCase();
-    const brandFirst = bl.split(/\s+/)[0];
-    if (C.brandSellerRisk !== false && brandFirst && brandFirst.length > 2 && sellerName.includes(brandFirst)) {
-      add('high', `The brand itself ("${wm.sellerName}") holds this Walmart listing — brands that sell directly often file complaints against resellers`);
+    if (guard !== 'off') {
+      const hitWatch = hitIn(list(C.watchBrands));
+      if (hitWatch) add('high', `"${hitWatch}" is on the brand watch list — known for strict authorized-seller programs and IP complaints against resellers`);
+      if (C.brandSellerRisk !== false && brandOwnsListing(brand, wm.sellerName)) {
+        add('high', `The brand itself ("${wm.sellerName}") holds this Walmart listing — brands that sell directly often file complaints against resellers`);
+      }
+      if (wm.brandShop) add(guard === 'strict' ? 'high' : 'medium', 'The brand has a Walmart brand shop (set up in Brand Portal) — it actively manages its listings and can file IP claims');
+      const sc = wm.sellerCount;
+      if (guard === 'strict') {
+        if (sc !== null && sc !== undefined && sc < 3) add('high', `Only ${sc} seller${sc === 1 ? '' : 's'} on this listing — strict brand protection keeps listings where 3+ resellers already sell without trouble`);
+      } else if (sc === 1 && !wm.walmartIsSeller) add('medium', 'Only one seller on this listing — you would be the only competitor, and new sellers on single-seller listings get noticed by brand owners');
+      if (sc >= 3) add('low', `${sc} sellers already list it — resellers are common on this listing, lower complaint risk`);
     }
-    if (wm.sellerCount === 1 && !wm.walmartIsSeller) add('medium', 'Only one seller on this listing — you would be the only competitor, and new sellers on single-seller listings get noticed by brand owners');
-    if (wm.sellerCount >= 3) add('low', `${wm.sellerCount} sellers already list it — resellers are common on this listing`);
 
     // 4) Bulk split (multi-pack sold as singles)
     if (ctx.split) {
@@ -129,5 +149,5 @@
   const LEVELS = ['low', 'medium', 'high', 'blocked'];
   function allowed(level, maxRisk) { return LEVELS.indexOf(level) <= LEVELS.indexOf(maxRisk || 'high') && level !== 'blocked'; }
 
-  SWF.Risk = { assess, allowed, GATES, LEVELS };
+  SWF.Risk = { assess, allowed, brandOwnsListing, brandOf, GATES, LEVELS };
 })(typeof window !== 'undefined' ? window : globalThis);

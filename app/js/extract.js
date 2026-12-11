@@ -187,6 +187,11 @@
     base.sellerCount = extraOffers === null ? null : extraOffers + 1;
     const path = product.category && product.category.path ? product.category.path.map((c) => c.name || c).join(' > ') : '';
     base.categoryPath = path;
+    // Is Walmart.com also one of the offers (not only the buy box)?
+    const pj = JSON.stringify(product).slice(0, 200000);
+    base.walmartInOffers = base.walmartIsSeller || new RegExp('"sellerId"\\s*:\\s*"' + WALMART_SELLER_ID + '"', 'i').test(pj) || /"seller(Display)?Name"\s*:\s*"Walmart(\.com)?"/i.test(pj);
+    // A brand shop is set up by the brand owner in Walmart Brand Portal — a sign the brand actively manages its listings.
+    base.brandShop = /"brandUrl"\s*:\s*"[^"]*\/(brand|cp)\/|brandShop|"isBrandShop"\s*:\s*true/i.test(pj);
     base.fulfillment = /WFS|"fulfillmentType":"FC"|walmart fulfillment/i.test(JSON.stringify(product).slice(0, 20000)) ? 'WFS' : '';
     base.sales = base.sales || salesSignal(JSON.stringify(product));
     base.brand = base.brand || (product.brand || '');

@@ -80,7 +80,8 @@
       F.minReviews ? I('star', 'gold') + `<b>${F.minReviews}+</b> reviews` : null,
       F.minMonthlySales ? I('chart', 'pink') + `<b>${F.minMonthlySales}+</b>/mo sales` : null,
       I('users', 'purple') + `<b>${F.minSellers}–${F.maxSellers}</b> sellers`,
-      F.excludeWalmartSeller ? I('ban', 'red') + 'Walmart not a seller' : null,
+      I('users', 'green') + 'Sold by <b>' + (F.soldByOthers !== false && F.soldByWalmart ? 'anyone' : F.soldByWalmart && F.soldByOthers === false ? 'Walmart only' : 'other sellers') + '</b>',
+      (S.compliance || {}).brandGuard !== 'off' ? I('shield', 'pink') + `Brand guard <b>${(S.compliance || {}).brandGuard === 'strict' ? 'Strict' : 'Normal'}</b>` : null,
       I('image', 'teal') + `${modeName} <b>${F.matchMin}%</b>`,
       I('coins', 'green') + `Profit ≥ <b>$${F.minProfit}</b> · ROI ≥ <b>${F.minROI}%</b>`,
       I('weight', 'slate') + `≤ <b>${F.maxWeightLb} lb</b>`,
@@ -242,6 +243,8 @@
       if (view.filter === 'saved' && !saved.has(r.key)) return false;
       if (view.filter === 'split' && !(r.split && r.status === 'pass')) return false;
       if (view.filter === 'safe' && !(r.status === 'pass' && r.risk && r.risk.level === 'low')) return false;
+      if (S.compliance.hideAvoided !== false && isAvoided(r)) return false;
+      if (!soldByOk(r.walmart)) return false;
       if (q && !(`${r.sams.name} ${r.walmart.name} ${r.keyword} ${r.category} ${r.sams.brand || ''}`.toLowerCase().includes(q))) return false;
       return true;
     });
@@ -294,6 +297,31 @@
     return r;
   }
 
+  function soldTag(w) {
+    if (w.walmartIsSeller) return '<span class="soldtag wm">Sold by Walmart</span>';
+    if (w.walmartInOffers) return '<span class="soldtag mix">Walmart also sells</span>';
+    return `<span class="soldtag ot">Sold by ${esc(w.sellerName || 'other sellers')}</span>`;
+  }
+  const avoidList = () => String(S.compliance.avoidBrands || '').split(/[\n,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  function isAvoided(r) {
+    const b = String(r.brand || '').toLowerCase(), t = `${r.sams.name} ${r.walmart.name}`.toLowerCase();
+    return avoidList().some((a) => a && (b === a || b.startsWith(a + ' ') || t.includes(a)));
+  }
+  function soldByOk(w) {
+    const F = S.filters, others = F.soldByOthers !== false, walmart = !!F.soldByWalmart;
+    if (others && walmart) return true;
+    const wmSells = !!(w.walmartIsSeller || w.walmartInOffers);
+    return walmart && !others ? wmSells : !wmSells;
+  }
+  function avoidBrand(b) {
+    if (!b) return;
+    const list = String(S.compliance.avoidBrands || '').split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+    if (!list.some((x) => x.toLowerCase() === b.toLowerCase())) list.push(b);
+    S.compliance.avoidBrands = list.join('\n');
+    const ta = $('textarea[data-k="compliance.avoidBrands"]'); if (ta) ta.value = S.compliance.avoidBrands;
+    saveSettings(); renderResults(); toast(`"${b}" added to brands to avoid${S.compliance.hideAvoided ? ' — its products are hidden' : ''}`);
+  }
+
   function rowHTML(r) {
     const c = r.calc, w = r.walmart, s = r.sams, m = r.match.checks;
     const sc = r.score >= 75 ? 's1' : r.score >= 55 ? 's2' : 's3';
@@ -302,7 +330,8 @@
       <td><div class="prod"><div class="imgs">${imgTag(s.image)}${imgTag(w.image)}</div><div>
         <div class="ptitle">${esc(s.name)}</div><div class="psub">Walmart: ${esc(w.name)}</div>
         <div class="tags">${matchTags(r)}</div>
-        <div class="links"><a class="lnk s" href="${esc(s.url)}" target="_blank" rel="noopener">Sam's ↗</a><a class="lnk w" href="${esc(wmLink(w))}" target="_blank" rel="noopener">Walmart ↗</a><button class="lnk star ${saved.has(r.key) ? 'on' : ''}" data-star="${esc(r.key)}">★ ${saved.has(r.key) ? 'Saved' : 'Save'}</button></div>
+        <div class="links"><a class="lnk s" href="${esc(s.url)}" target="_blank" rel="noopener">Sam's ↗</a><a class="lnk w" href="${esc(wmLink(w))}" target="_blank" rel="noopener">Walmart ↗</a><button class="lnk star ${saved.has(r.key) ? 'on' : ''}" data-star="${esc(r.key)}">★ ${saved.has(r.key) ? 'Saved' : 'Save'}</button>${r.brand ? `<button class="lnk ban" data-avoid="${esc(r.brand)}" title="Brand complained or you never want it — hide all its products">🚫 Brand</button>` : ''}</div>
+        ${r.brand ? `<div class="brandtag">Brand: <b>${esc(r.brand)}</b></div>` : ''}
       </div></div></td>
       <td class="num">${r.split ? `<div class="money">${money(c.landed)}<small>${r.split.k === 1 ? 'per unit' : 'per ' + r.split.k + ' units'}</small><small class="splitnote">pack of ${r.split.N}: ${money(s.price)}</small></div>` : `<div class="money">${money(s.price)}<small>landed ${money(c.landed)}</small></div>`}</td>
       <td class="num"><div class="money">${money(w.price)}<small>${esc(c.group === 'default' ? 'Home/other' : (S.costs.referralRules[c.group] || {}).label || c.group)}</small></div></td>
@@ -312,7 +341,7 @@
         <div class="wt">${c.weightKnown ? `${c.unitLb} lb → ships ${c.shipLb} lb` : `<span style="color:var(--amber)">weight not found · ${c.shipLb} lb assumed</span>`}</div></div></td>
       <td class="num"><div class="profit ${c.profit < 0 ? 'neg' : ''}">${c.profit >= 0 ? '+' : ''}${money(c.profit)}</div><div class="pmeta">ROI ${c.roi}% · Margin ${c.margin}%</div>${r.fails.length ? `<div class="why">✗ ${esc(r.fails[0])}</div>` : ''}</td>
       <td><div class="kv">${(w.reviews || 0).toLocaleString()} reviews${w.rating ? ` · ${w.rating.toFixed(1)}★` : ''}<br>Sales ${salesText(w)}</div></td>
-      <td><div class="kv">${w.sellerCount ?? '?'} seller${w.sellerCount === 1 ? '' : 's'}<br>${w.walmartIsSeller ? '<span style="color:var(--red)">Walmart sells</span>' : 'Walmart not seller'}</div></td>
+      <td><div class="kv">${w.sellerCount ?? '?'} seller${w.sellerCount === 1 ? '' : 's'}<br>${soldTag(w)}</div></td>
       <td><div class="score ${sc}" style="--v:${r.score}"><div class="in"><b>${r.score}</b><small>${lbl}</small></div></div>${r.risk ? `<div class="risk r-${r.risk.level}" title="${esc(r.risk.items.filter((x) => x.sev !== 'info').map((x) => x.text).join('\n'))}">${I('shield', { low: 'green', medium: 'gold', high: 'red', blocked: 'red' }[r.risk.level])}${{ low: 'Low', medium: 'Medium', high: 'High', blocked: 'Blocked' }[r.risk.level]} risk</div>` : ''}${r.flags.length ? `<div class="kv" style="color:var(--amber);margin-top:6px">⚠ ${r.flags.length} note${r.flags.length > 1 ? 's' : ''}</div>` : ''}</td>
     </tr>`;
   }
@@ -338,7 +367,7 @@
           <div class="kv mt8">Price <b>${money(s.price)}</b>${s.unitPrice ? ` · ${esc(s.unitPrice)}` : ''}<br>${s.reviews || 0} reviews${s.rating ? ` · ${Number(s.rating).toFixed(1)}★` : ''}<br>Item ${esc(s.id)}</div>
           <div class="links mt8"><a class="lnk s" href="${esc(s.url)}" target="_blank" rel="noopener">Open on Sam's Club ↗</a></div></div>
         <div class="dbox w"><h4>Walmart — sell</h4>${imgTag(w.image)}<div class="t">${esc(w.name)}</div>
-          <div class="kv mt8">Price <b>${money(w.price)}</b> · ${w.sellerCount ?? '?'} sellers · ${w.walmartIsSeller ? 'Walmart sells it' : 'Walmart not a seller'}<br>
+          <div class="kv mt8">Price <b>${money(w.price)}</b> · ${w.sellerCount ?? '?'} sellers · ${soldTag(w)}<br>
           ${(w.reviews || 0).toLocaleString()} reviews${w.rating ? ` · ${Number(w.rating).toFixed(1)}★` : ''} · Sales ${w.sales ? esc(w.sales.raw) + ` (~${w.sales.monthly}/mo)` : 'not shown'}<br>
           ${w.weightLabel ? esc(w.weightLabel) : 'Weight not listed'}${w.dimensions ? '<br>' + esc(w.dimensions) : ''}<br>
           ${w.categoryPath ? esc(w.categoryPath) : ''}<br>Item ${esc(w.id)}${w.sellerName ? ` · Buy box: ${esc(w.sellerName)}` : ''}</div>
@@ -362,14 +391,7 @@
     updatePlanner(c, r);
     $('#plQty').addEventListener('input', () => updatePlanner(c, r));
     const ab = $('#btnAvoidBrand');
-    if (ab) ab.addEventListener('click', () => {
-      const b = ab.dataset.brand; if (!b) return;
-      const list = String(S.compliance.avoidBrands || '').split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
-      if (!list.some((x) => x.toLowerCase() === b.toLowerCase())) list.push(b);
-      S.compliance.avoidBrands = list.join('\n');
-      const ta = $('textarea[data-k="compliance.avoidBrands"]'); if (ta) ta.value = S.compliance.avoidBrands;
-      saveSettings(); toast(`"${b}" added to brands to avoid`);
-    });
+    if (ab) ab.addEventListener('click', () => { avoidBrand(ab.dataset.brand); $('#drawer').classList.remove('open'); });
     $('#drawer').classList.add('open');
   }
 
@@ -386,7 +408,7 @@
       ['Net profit', (r) => r.calc.profit], ['ROI %', (r) => r.calc.roi], ['Margin %', (r) => r.calc.margin], ['Break-even price', (r) => r.calc.breakEven],
       ['Unit weight lb', (r) => (r.calc.weightKnown ? r.calc.unitLb : '')], ['Shipping weight lb', (r) => r.calc.shipLb], ['Weight source', (r) => (r.calc.weightKnown ? 'Walmart' : 'Assumed')],
       ['Walmart reviews', (r) => r.walmart.reviews], ['Walmart rating', (r) => r.walmart.rating ?? ''], ['Monthly sales (est.)', (r) => (r.walmart.sales ? r.walmart.sales.monthly : '')], ['Sales signal', (r) => (r.walmart.sales ? r.walmart.sales.raw : 'not shown')],
-      ['Walmart sellers', (r) => r.walmart.sellerCount ?? ''], ['Walmart is seller', (r) => (r.walmart.walmartIsSeller ? 'Yes' : 'No')], ['Walmart category', (r) => r.walmart.categoryPath],
+      ['Walmart sellers', (r) => r.walmart.sellerCount ?? ''], ['Sold by', (r) => (r.walmart.walmartIsSeller ? 'Walmart.com' : (r.walmart.sellerName || 'Other seller') + (r.walmart.walmartInOffers ? ' (Walmart also sells)' : ''))], ['Brand', (r) => r.brand || ''], ['Walmart category', (r) => r.walmart.categoryPath],
       ['Match %', (r) => r.match.score], ['Brand', (r) => r.match.checks.brand], ['Count', (r) => r.match.checks.count], ['Size', (r) => r.match.checks.size], ['Image', (r) => r.image.label],
       ['Listing risk', (r) => (r.risk ? r.risk.level : '')], ['Risk reasons', (r) => (r.risk ? r.risk.items.filter((x) => x.sev !== 'info').map((x) => x.text).join('; ') : '')], ['Brand', (r) => r.brand || ''],
       ['Failed checks', (r) => r.fails.join('; ')], ['Notes', (r) => r.flags.join('; ')], ['Keyword', (r) => r.keyword], ['Source category', (r) => r.category],
@@ -513,8 +535,10 @@
     getSettings: () => S,
     getSeen: (id) => seen[id],
     markSeen: (id) => { seen[id] = Date.now(); saveSeen(); $('#seenCount').textContent = Object.keys(seen).length; },
-    onFinish: (st) => { toast(`Scan finished — ${st.profitable} profitable products`); renderResults(); }
+    onFinish: (st) => { toast(`Scan finished — ${st.profitable} profitable products`); renderResults(); saveCache(); }
   });
+  function saveCache() { const c = engine.exportCache(); store.set({ swf_cache: c }); const el = $('#cacheCount'); if (el) el.textContent = Object.keys(c).length; }
+  setInterval(() => { if (engine.state === 'running') saveCache(); }, 120000);
 
   async function systemCheck() {
     const out = $('#checkOut');
@@ -584,6 +608,8 @@
     $('#resSearch').addEventListener('input', debounce((e) => { view.q = e.target.value; renderResults(); }, 150));
     $('#resSort').addEventListener('change', (e) => { view.sort = e.target.value; renderResults(); });
     $('#resBody').addEventListener('click', (e) => {
+      const av = e.target.closest('[data-avoid]');
+      if (av) { e.stopPropagation(); avoidBrand(av.dataset.avoid); return; }
       const star = e.target.closest('[data-star]');
       if (star) { e.stopPropagation(); const k = star.dataset.star; saved.has(k) ? saved.delete(k) : saved.add(k); saveResults(); renderResults(); return; }
       if (e.target.closest('a')) return;
@@ -616,6 +642,7 @@
         await store.set({ swf_settings: S }); location.reload();
       } catch (err) { toast('Restore failed: ' + err.message); }
     });
+    $('#btnClearCache').addEventListener('click', () => { engine.cache.clear(); store.set({ swf_cache: {} }); $('#cacheCount').textContent = 0; toast('Saved Walmart pages cleared'); });
     $('#btnClearSeen').addEventListener('click', () => { seen = {}; store.set({ swf_seen: {} }); $('#seenCount').textContent = 0; toast('History cleared'); });
     $('#btnReset').addEventListener('click', async () => {
       if (!confirmInline('#btnReset', 'Click again to reset all settings')) return;
@@ -768,11 +795,11 @@
   // ---------------- init ----------------
   async function init() {
     $('#ver').textContent = SWF.VERSION;
-    const d = await store.get(['swf_settings', 'swf_results', 'swf_seen', 'swf_saved', 'swf_log', 'swf_hist']);
+    const d = await store.get(['swf_settings', 'swf_results', 'swf_seen', 'swf_saved', 'swf_log', 'swf_hist', 'swf_cache']);
     hist = d.swf_hist && d.swf_hist.runs ? d.swf_hist : { runs: [], checks: [] };
     const oldV = d.swf_settings ? d.swf_settings._v || 1 : SWF.SETTINGS_VERSION;
     S = SWF.deepMerge(SWF.DEFAULT_SETTINGS, SWF.migrate(d.swf_settings) || {});
-    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — faster scanning and your order-sheet profit formula'), 600); }
+    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — Sold-by filter, brand complaint protection, faster repeat scans'), 600); }
     SWF.Icons.hydrate(document);
     results = d.swf_results || {};
     seen = d.swf_seen || {};
@@ -782,6 +809,7 @@
     if (S.preset) $$('.preset').forEach((b) => b.classList.toggle('on', b.dataset.p === S.preset)); renderCats(); renderChips(); renderRefTable(); renderCalc(); renderResults(); wire(); onState('idle');
     logs.slice(0, 200).forEach((e) => renderLogItem(e, false));
     $('#seenCount').textContent = Object.keys(seen).length;
+    $('#cacheCount').textContent = engine.importCache(d.swf_cache);
     updateHistCount();
   }
   init();
