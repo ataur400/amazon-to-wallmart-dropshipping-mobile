@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('desktop', {
     show: (id) => ipcRenderer.invoke('browser:show', id),
     hide: (id) => ipcRenderer.invoke('browser:hide', id),
     close: (id) => ipcRenderer.invoke('browser:close', id),
+    closeAll: () => ipcRenderer.invoke('browser:closeAll'),
     showAll: () => ipcRenderer.invoke('browser:showAll'),
     openForLogin: (site) => ipcRenderer.invoke('browser:openForLogin', site),
     showView: (id) => ipcRenderer.invoke('browser:showView', id)

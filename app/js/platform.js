@@ -4,8 +4,8 @@
 (function (g) {
   'use strict';
   const SWF = g.SWF;
-  const HOME = { sams: 'https://www.samsclub.com/', walmart: 'https://www.walmart.com/' };
-  const siteOf = (key) => (key.startsWith('walmart') ? 'walmart' : 'sams');
+  const HOME = { sams: 'https://www.samsclub.com/', walmart: 'https://www.walmart.com/', amazon: 'https://www.amazon.com/', target: 'https://www.target.com/', costco: 'https://www.costco.com/' };
+  const siteOf = (key) => ['walmart', 'amazon', 'target', 'costco'].find((s) => key.startsWith(s)) || 'sams';
 
   // ---------- Chrome extension ----------
   function chromePlatform() {
@@ -65,6 +65,11 @@
       },
       async show(h) { showing = true; try { const t = await chrome.tabs.get(h); await chrome.tabs.update(h, { active: true }); await chrome.windows.update(t.windowId, { state: 'normal', focused: true, drawAttention: true }); } catch (e) { /* ignore */ } },
       async hide(h) { showing = false; try { const t = await chrome.tabs.get(h); if (t.windowId === scanWin) await chrome.windows.update(scanWin, { state: 'minimized' }); } catch (e) { /* ignore */ } },
+      async closeAll() {
+        // Close the whole hidden scan window (all Sam's / Walmart / Amazon / Target / Costco tabs in it).
+        if (scanWin !== null) { const w = scanWin; scanWin = null; groupId = null; showing = false; try { await chrome.windows.remove(w); } catch (e) { /* already closed */ } }
+        else if (groupId !== null) { try { const tabs = await chrome.tabs.query({ groupId }); await chrome.tabs.remove(tabs.map((t) => t.id)); } catch (e) { /* ignore */ } groupId = null; }
+      },
       async showAll() { showing = true; if (scanWin !== null) { try { await chrome.windows.update(scanWin, { state: 'normal', focused: true }); } catch (e) { scanWin = null; } } },
       async close(h) { try { await chrome.tabs.remove(h); } catch (e) { /* gone */ } },
       notify(title, message) { try { chrome.notifications.create('', { type: 'basic', iconUrl: 'icons/icon128.png', title, message, priority: 2 }); } catch (e) { /* optional */ } },
@@ -85,6 +90,7 @@
       show: (h) => D.browser.show(h),
       hide: (h) => D.browser.hide(h),
       close: (h) => D.browser.close(h),
+      closeAll: () => (D.browser.closeAll ? D.browser.closeAll() : null),
       notify: (title, message) => D.notify(title, message),
       keepAwake: () => D.keepAwake(true),
       // Network requests from the main process: no CORS limits for pictures and AI APIs.

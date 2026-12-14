@@ -19,6 +19,8 @@
     if (/robot or human|access denied|access to this page has been denied|are you a robot|verify you are human|press & hold|press and hold/.test(title + ' ' + body)) return true;
     if (/\/blocked|captcha/i.test(href || '')) return true;
     if (doc.querySelector('#px-captcha, iframe[src*="captcha"], [class*="px-captcha"]')) return true;
+    // Amazon's own check page
+    if (/amazon\./i.test(href || '') && (doc.querySelector('form[action*="validateCaptcha"]') || /enter the characters you see below|sorry, we just need to make sure you're not a robot/.test(body))) return true;
     return false;
   }
 
@@ -213,10 +215,161 @@
     return base;
   }
 
+  // ---------- Amazon (plain HTML pages) ----------
+  const txt = (el) => (el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+  function amazonCount(t) {
+    const m = String(t || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*([kKmM])?/);
+    if (!m) return 0;
+    return Math.round(parseFloat(m[1]) * (m[2] ? (/k/i.test(m[2]) ? 1000 : 1000000) : 1));
+  }
+  function amazonSearch(doc, origin) {
+    const out = [];
+    let els = doc.querySelectorAll('[data-component-type="s-search-result"][data-asin]');
+    if (!els.length) els = doc.querySelectorAll('.s-result-item[data-asin]:not([data-asin=""]), div[data-asin][data-index]:not([data-asin=""])');
+    for (const el of els) {
+      const asin = el.getAttribute('data-asin');
+      if (!asin) continue;
+      const name = txt(el.querySelector('h2 span')) || (el.querySelector('h2') && el.querySelector('h2').getAttribute('aria-label')) || txt(el.querySelector('h2')) || txt(el.querySelector('[data-cy="title-recipe"] span'));
+      const pEl = el.querySelector('.a-price:not(.a-text-price) .a-offscreen') || el.querySelector('.a-price .a-offscreen');
+      let price = toNum(txt(pEl));
+      if (!price) { const wh = txt(el.querySelector('.a-price-whole')), fr = txt(el.querySelector('.a-price-fraction')); if (wh) price = toNum(wh.replace(/\D/g, '') + '.' + (fr.replace(/\D/g, '') || '00')); }
+      if (!name || !price) continue;
+      const rate = el.querySelector('.a-icon-alt');
+      const revEl = el.querySelector('[aria-label$="ratings"], [aria-label$="rating"], a[href*="customerReviews"] span');
+      const bought = (txt(el).match(/([\d.,]+[kKmM]?)\+?\s*bought in past month/i) || [])[1];
+      const img = el.querySelector('img.s-image');
+      out.push({
+        id: asin, name, price, url: origin + '/dp/' + asin, image: img ? img.getAttribute('src') : '',
+        rating: toNum(txt(rate)), reviews: amazonCount(revEl ? (revEl.getAttribute('aria-label') || txt(revEl)) : ''),
+        sponsored: /sponsored/i.test(txt(el.querySelector('.puis-sponsored-label-text, .s-sponsored-label-text')) || ''),
+        monthlySales: bought ? amazonCount(bought) : null, brand: '', source: 'amazon'
+      });
+    }
+    return out;
+  }
+  function amazonItem(doc, origin, href) {
+    const name = txt(doc.querySelector('#productTitle'));
+    if (!name) return null;
+    const pEl = doc.querySelector('#corePrice_feature_div .a-offscreen, #corePriceDisplay_desktop_feature_div .a-price .a-offscreen, #apex_desktop .a-price .a-offscreen, #price_inside_buybox, #priceblock_ourprice');
+    const seller = txt(doc.querySelector('#merchantInfoFeature_feature_div .offer-display-feature-text-message, #sellerProfileTriggerId, #merchant-info a'))
+      || ((txt(doc.querySelector('#tabular-buybox, #merchant-info')).match(/sold by\s+([^.]+?)(?:\s+and|\.|$)/i) || [])[1] || '');
+    const shipsFrom = txt(doc.querySelector('#fulfillerInfoFeature_feature_div .offer-display-feature-text-message'));
+    const details = txt(doc.querySelector('#detailBullets_feature_div, #productDetails_techSpec_section_1, #productDetails_detailBullets_sections1, #prodDetails'));
+    const avail = txt(doc.querySelector('#availability'));
+    const asin = (href.match(/\/dp\/([A-Z0-9]{10})/) || [])[1] || '';
+    return {
+      id: asin, name, price: toNum(txt(pEl)), url: asin ? origin + '/dp/' + asin : href,
+      sellerName: seller.trim(), shipsFrom: shipsFrom.trim(),
+      soldByAmazon: /^amazon(\.com)?\b/i.test(seller.trim()) && !/amazon\.com services/i.test(seller),
+      available: !/currently unavailable|out of stock/i.test(avail) && !!toNum(txt(pEl)),
+      weightLb: parseWeightLb(details), brand: txt(doc.querySelector('#bylineInfo')).replace(/^(visit the|brand:)\s*/i, '').replace(/\s*store$/i, ''),
+      image: (doc.querySelector('#landingImage') || {}).src || ''
+    };
+  }
+
+  // ---------- Target / Costco (pages built in the browser) ----------
+  // 1) the site's own data inside the page, 2) standard product tags (JSON-LD), 3) the product tiles on screen.
+  function scriptJson(doc) {
+    const out = [];
+    for (const sc of doc.querySelectorAll('script')) {
+      const t = sc.textContent || '';
+      if (t.length < 200) continue;
+      try {
+        if (sc.type === 'application/ld+json') { out.push(JSON.parse(t)); continue; }
+        const enc = t.match(/JSON\.parse\(\s*"((?:\\.|[^"\\])*)"\s*\)/);
+        if (enc) { out.push(JSON.parse(JSON.parse('"' + enc[1] + '"'))); continue; }
+        const m = t.match(/__(?:APOLLO_STATE|TGT_DATA|PRELOADED_QUERIES|INITIAL_STATE|NEXT_DATA)__\s*=\s*/);
+        if (m) { const a = t.indexOf('{', m.index), b = t.lastIndexOf('}'); if (a > 0 && b > a) out.push(JSON.parse(t.slice(a, b + 1))); }
+        else if (sc.id === '__NEXT_DATA__' || sc.type === 'application/json') out.push(JSON.parse(t));
+      } catch (e) { /* not JSON */ }
+    }
+    return out;
+  }
+  function walk(root, visit, cap) {
+    const st = [root]; let n = 0;
+    while (st.length && n++ < (cap || 300000)) {
+      const o = st.pop();
+      if (!o || typeof o !== 'object') continue;
+      if (Array.isArray(o)) { for (let i = o.length - 1; i >= 0; i--) st.push(o[i]); continue; }
+      visit(o);
+      for (const k in o) { const v = o[k]; if (v && typeof v === 'object') st.push(v); }
+    }
+  }
+  const money = (v) => { const n = toNum(v); return n && n > 0 && n < 5000 ? n : null; };
+  function renderedItems(doc, origin, site) {
+    const out = new Map();
+    const add = (id, name, price, url, image, extra) => {
+      id = String(id || ''); name = String(name || '').replace(/\s+/g, ' ').trim(); price = money(price);
+      if (!id || !name || !price || out.has(id)) return;
+      out.set(id, { id, name, price, url: url && url.startsWith('http') ? url : origin + (url || ''), image: image || '', reviews: 0, rating: null, brand: '', source: site, ...(extra || {}) });
+    };
+    // 1) the site's own data
+    for (const j of scriptJson(doc)) {
+      walk(j, (o) => {
+        if (site === 'target' && o.tcin && o.item && o.price) {
+          const it = o.item, pd = it.product_description || {};
+          const pr = o.price.current_retail ?? o.price.reg_retail ?? o.price.formatted_current_price;
+          add(o.tcin, pd.title, pr, (it.enrichment && it.enrichment.buy_url) || `/p/-/A-${o.tcin}`, ((it.enrichment || {}).images || {}).primary_image_url,
+            { reviews: ((o.ratings_and_reviews || {}).statistics || {}).rating ? ((o.ratings_and_reviews.statistics.rating || {}).count || 0) : 0, brand: ((it.primary_brand || {}).name) || '' });
+        }
+        // Costco search data (item_number / name / price fields)
+        if (site === 'costco' && (o.item_number || o.itemNumber || o.item_location_partNumber) && (o.name || o.item_product_name) && (o.item_location_pricing_salePrice ?? o.price ?? o.salePrice) !== undefined) {
+          const id = o.item_number || o.itemNumber || o.item_location_partNumber;
+          add(id, o.name || o.item_product_name, o.item_location_pricing_salePrice ?? o.salePrice ?? o.price, o.item_url || o.url || `/.product.${id}.html`, o.item_product_primary_image || o.image || '',
+            { reviews: o.item_review_count || o.reviewCount || 0, brand: o.Brand_attr || o.brand || '' });
+        }
+        // standard product tags
+        if ((o['@type'] === 'Product' || o['@type'] === 'ProductGroup') && o.name) {
+          const of = Array.isArray(o.offers) ? o.offers[0] : o.offers || {};
+          add(o.sku || o.productID || o.url, o.name, of.price ?? of.lowPrice, o.url || of.url, Array.isArray(o.image) ? o.image[0] : o.image, { brand: (o.brand && (o.brand.name || o.brand)) || '' });
+        }
+      });
+    }
+    // 3) product tiles on screen
+    if (!out.size) {
+      const idRe = site === 'target' ? /\/-\/A-(\d{6,})/ : /\.product\.(\d{6,})\.html/;
+      for (const a of doc.querySelectorAll('a[href]')) {
+        const href = a.getAttribute('href') || '';
+        const m = href.match(idRe);
+        if (!m || out.has(m[1])) continue;
+        let box = a, priceTxt = '';
+        for (let up = 0; up < 7 && box.parentElement; up++) {
+          box = box.parentElement;
+          const cur = box.querySelector('[data-test="current-price"], [data-testid*="price"], .price, [class*="price"]');
+          const tt = (cur ? cur.textContent : box.textContent) || '';
+          const pm = tt.match(/\$\s*(\d[\d,]*\.\d{2})/) || tt.replace(/\s+/g, ' ').match(/\$\s*(\d[\d,]*)\s+(\d{2})\b/);
+          if (pm) { priceTxt = pm[2] ? pm[1] + '.' + pm[2] : pm[1]; break; }
+        }
+        const name = a.getAttribute('aria-label') || a.title || txt(a) || txt(box.querySelector('[data-test="product-title"], [data-testid*="title"], .description'));
+        const img = box.querySelector('img');
+        if (name && name.length > 8) add(m[1], name, priceTxt, href, img ? img.src : '');
+      }
+    }
+    return [...out.values()];
+  }
+
   function run(doc, href, kind, status, wantedId) {
     const origin = (href.match(/^https?:\/\/[^/]+/) || [''])[0];
     const res = { ok: true, kind, url: href, title: doc.title || '', blocked: false, hasData: false, items: [], product: null, totalPages: null, error: null };
     if (isBlocked(doc, href, status)) { res.ok = false; res.blocked = true; return res; }
+    if (/^(target|costco)/.test(kind)) {
+      const site = kind.split('-')[0];
+      const body = (doc.body && doc.body.innerText || '').slice(0, 4000).toLowerCase();
+      res.hasData = !!doc.querySelector('header, #header, [data-test="@web/Header"]');
+      try { res.items = renderedItems(doc, origin, site); } catch (e) { res.ok = false; res.error = 'Parse error: ' + e.message; }
+      res.noResults = !res.items.length && /no results|we couldn.t find|0 results|did not match any/.test(body);
+      if (!res.items.length && res.ok) { res.ok = false; res.error = res.noResults ? '' : 'No products on the page yet'; }
+      if (res.noResults) res.ok = true;
+      return res;
+    }
+    if (/^amazon/.test(kind)) {
+      res.hasData = !!doc.querySelector('#nav-logo, #navbar, [data-component-type="s-search-result"], #productTitle');
+      try {
+        if (kind === 'amazon-item') { res.product = amazonItem(doc, origin, href); if (!res.product) { res.ok = false; res.error = 'Amazon product data missing'; } }
+        else { res.items = amazonSearch(doc, origin); if (!res.items.length && !res.hasData) { res.ok = false; res.error = 'Amazon page had no results'; } }
+      } catch (e) { res.ok = false; res.error = 'Parse error: ' + e.message; }
+      return res;
+    }
     const nd = nextData(doc);
     if (!nd) { res.ok = false; res.error = 'No product data found on page (layout may have changed or page did not finish loading)'; return res; }
     res.hasData = true;
@@ -229,6 +382,11 @@
         res.items = raw.map((o) => compact(o, origin)).filter((x) => x.name && x.price);
         const pg = JSON.stringify(nd).match(/"(?:maxPage|totalPages|pageCount)"\s*:\s*(\d+)/);
         res.totalPages = pg ? parseInt(pg[1], 10) : null;
+        if (kind === 'walmart-store') {
+          const sj = JSON.stringify(nd);
+          const sm = sj.match(/"(?:sellerDisplayName|storeName|sellerName)"\s*:\s*"([^"]{2,80})"/);
+          res.storeName = sm ? sm[1] : '';
+        }
       }
     } catch (e) { res.ok = false; res.error = 'Parse error: ' + e.message; }
     return res;
@@ -237,7 +395,7 @@
   // Navigate mode: read the current page.
   // Is the current tab still showing a human-check page?
   globalThis.__swfIsBlocked = function () {
-    return { blocked: isBlocked(document, location.href, 200), hasData: !!document.getElementById('__NEXT_DATA__'), url: location.href };
+    return { blocked: isBlocked(document, location.href, 200), hasData: !!(document.getElementById('__NEXT_DATA__') || document.querySelector('#nav-logo, #navbar')), url: location.href };
   };
 
   globalThis.__swfReadPage = function (kind, wantedId) {
@@ -262,5 +420,5 @@
   };
 
   // Exposed for unit tests.
-  globalThis.__swfTest = { run, salesSignal, parseWeightLb, collectProducts };
+  globalThis.__swfTest = { run, salesSignal, parseWeightLb, collectProducts, amazonSearch, amazonItem, renderedItems };
 })();

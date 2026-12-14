@@ -2,8 +2,8 @@
 (function (g) {
   'use strict';
 
-  const VERSION = '7.8.0';
-  const SETTINGS_VERSION = 13;
+  const VERSION = '7.12.0';
+  const SETTINGS_VERSION = 15;
 
   // Source categories: each one is a set of Sam's Club search keywords plus the
   // Walmart referral group used when Walmart's own category can't be read.
@@ -131,6 +131,9 @@
       maxCalls: 300
     },
     schedule: { enabled: false, time: '02:00', lastRun: '' },
+    // Store scan (reverse sourcing): Walmart seller stores → the same product on Sam's Club / Amazon
+    store: { sources: { sams: true, amazon: true, target: true, costco: true }, minProfit: 5, minRoi: 0, excludeSoldByAmazon: true, skipWalmartSold: true,
+      walmartMin: 8, walmartMax: 60, pagesPerStore: 3, maxItemsPerStore: 120, minReviews: 100, maxReviews: 0 },
     compliance: {
       maxRisk: 'medium',        // low | medium | high — products above this listing risk are dropped
       missingApproval: 'flag',  // flag (medium risk) | drop (high risk) when a category needs Walmart pre-approval you don't have
@@ -262,6 +265,7 @@
       Object.assign(saved.search, { onCheck: 'auto', closeSec: 5, breakSec: 10, quickRetries: 3, afterRetries: 'ask' });
       delete saved.search.maxBreaks;
     }
+    if (v < 15 && saved.store && saved.store.sources) { delete saved.store.sources.homedepot; saved.store.sources.costco = true; }
     if (saved.filters && saved.filters.strictness === 'balanced') saved.filters.strictness = 'smart';
     saved._v = SETTINGS_VERSION;
     return saved;

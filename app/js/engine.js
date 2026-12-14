@@ -32,8 +32,8 @@
       this.urlTries = {};
       this.pools = {};
       this.groupId = null;
-      this.pace = { sams: 1, walmart: 1, walmartB: 1 };
-      this.last = { sams: 0, walmart: 0, walmartB: 0 };
+      this.pace = { sams: 1, walmart: 1, walmartB: 1, amazon: 1.4 };
+      this.last = { sams: 0, walmart: 0, walmartB: 0, amazon: 0 };
       this.down = {};
       this.floor = {};
             this.stats = this.freshStats();
@@ -51,6 +51,7 @@
     tabKey(site, worker, ch) {
       const mode = this.h.getSettings().search.browseMode;
       const base = ch === 'B' ? 'walmartB' : 'walmart';
+      if (RENDER_SITES[site]) return site + (worker || 0);   // one tab per worker: pages are opened, not fetched
       return site === 'walmart' && mode === 'navigate' ? base + (worker || 0) : site === 'walmart' ? base + '0' : site;
     }
 
@@ -106,7 +107,11 @@
       if (this.tabs[key] && await P.alive(this.tabs[key])) return this.tabs[key];
       this.tabs[key] = null;
       if (this.opening[key]) return this.opening[key];
-      this.opening[key] = P.open(key).then((h) => { this.tabs[key] = h; return h; });
+      this.opening[key] = P.open(key).then((h) => {
+        // Stop was pressed while this tab was opening: close it right away.
+        if (this.state === 'stopping') { P.close(h); throw new Error('Scan stopped'); }
+        this.tabs[key] = h; return h;
+      });
       try { return await this.opening[key]; } finally { delete this.opening[key]; }
     }
 
@@ -118,8 +123,8 @@
       await prev;
       try {
         const sp = SWF.SPEEDS[this.h.getSettings().search.speed] || SWF.SPEEDS.normal;
-        const gap = rand(sp.min, sp.max) * this.pace[site];
-        const wait = this.last[site] + gap - Date.now();
+        const gap = rand(sp.min, sp.max) * (this.pace[site] || 1);
+        const wait = (this.last[site] || 0) + gap - Date.now();
         if (wait > 0) await this.sleepInterruptible(wait);
         this.last[site] = Date.now();
       } finally { release(); }
@@ -148,10 +153,10 @@
       if (this.state === 'stopping') return null;
       const key = this.tabKey(site, worker, ch);
       const tabId = await this.ensureTab(key);
-      const mode = this.h.getSettings().search.browseMode;
+      const mode = RENDER_SITES[site] ? 'render' : this.h.getSettings().search.browseMode;
       let res;
       const P = SWF.Platform;
-      const home = site === 'sams' ? 'https://www.samsclub.com/' : 'https://www.walmart.com/';
+      const home = site === 'sams' ? 'https://www.samsclub.com/' : site === 'amazon' ? 'https://www.amazon.com/' : RENDER_SITES[site] || 'https://www.walmart.com/';
       try {
         if (mode === 'fetch') {
           try {
@@ -164,6 +169,14 @@
           if (res && res.blocked) {
             // Show the real page so the user can complete the check themselves.
             await P.navigate(tabId, url);
+          }
+        } else if (mode === 'render') {
+          // Open the page and wait until its products have appeared (up to ~10 s).
+          await P.navigate(tabId, url);
+          for (let i = 0; i < 10 && this.state !== 'stopping'; i++) {
+            await sleep(i ? 1000 : 1200);
+            res = await this.readTab(tabId, kind, wantedId);
+            if (!res || res.blocked || (res.ok && (res.items.length || res.product)) || res.noResults) break;
           }
         } else {
           await P.navigate(tabId, url);
@@ -193,8 +206,8 @@
       if (!res || !res.ok) {
         this.pace[gk] = Math.min(4, this.pace[gk] * 1.3);
         if (res && res.skipped) return res;
-        if (attempt < 2) { this.log(`${site === 'sams' ? "Sam's Club" : 'Walmart'}: ${res && res.error ? res.error : 'page failed'} — retrying`, 'warn'); return this.page(site, url, kind, wantedId, attempt + 1, worker); }
-        this.log(`${site === 'sams' ? "Sam's Club" : 'Walmart'}: ${res && res.error ? res.error : 'page failed'} (${url})`, 'error');
+        if (attempt < 2) { this.log(`${SITE_NAME(site)}: ${res && res.error ? res.error : 'page failed'} — retrying`, 'warn'); return this.page(site, url, kind, wantedId, attempt + 1, worker); }
+        this.log(`${SITE_NAME(site)}: ${res && res.error ? res.error : 'page failed'} (${url})`, 'error');
         return res;
       }
       // Smooth run: speed up a little (never below 85% of the chosen speed); any problem slows down again.
@@ -248,7 +261,7 @@
     // It never solves or bypasses the check.
     async handsFree(site, tabId, url) {
       const S = this.h.getSettings().search;
-      const name = site === 'sams' ? "Sam's Club" : 'Walmart';
+      const name = SITE_NAME(site);
       this.coolTries = (this.coolTries || 0) + 1;                 // consecutive, reset by any page that works
       const n = this.coolTries;
       this.urlTries[url] = (this.urlTries[url] || 0) + 1;
@@ -299,7 +312,7 @@
     async askHuman(site, tabId, url) {
       const S = this.h.getSettings().search;
       this.humanWait = true;
-      const name = site === 'sams' ? "Sam's Club" : 'Walmart';
+      const name = SITE_NAME(site);
       this.blockCount = (this.blockCount || 0) + 1;
       this.log(`${name} is showing a "Robot or human?" check. Scan paused — it will continue by itself as soon as the check is completed.`, 'warn');
       this.setState('paused');
@@ -368,13 +381,24 @@
 
     pause() { if (this.state === 'running') { this.setState('paused'); this.log('Paused.'); } }
     resume() { if (this.state === 'paused') { this.setState('running'); this.log('Resumed.'); this.wake(); } }
-    stop() { if (this.state === 'running' || this.state === 'paused') { this.setState('stopping'); this.log('Stopping after the current step…'); this.wake(); } }
-
-    async closeTabs() {
-      for (const k of Object.keys(this.tabs)) {
-        if (this.tabs[k]) { await SWF.Platform.close(this.tabs[k]); this.tabs[k] = null; }
+    // Stop: everything stops now and every browser tab the scan opened is closed.
+    stop() {
+      if (this.state === 'running' || this.state === 'paused') {
+        this.setState('stopping');
+        this.humanWait = false; this.breakUntil = 0;
+        this.log('Stopping — closing the scan browsers…');
+        this.wake();
+        this.closeAll();
       }
     }
+    async closeAll() {
+      const ids = Object.values(this.tabs).filter(Boolean);
+      this.tabs = {};
+      await Promise.all(ids.map((h) => SWF.Platform.close(h).catch(() => {})));
+      try { if (SWF.Platform.closeAll) await SWF.Platform.closeAll(); } catch (e) { /* ignore */ }
+    }
+
+    async closeTabs() { return this.closeAll(); }
 
     buildQueue(S) {
       const q = [];
@@ -404,8 +428,8 @@
       if (this.state === 'running') return;
       const S = this.h.getSettings();
       this.stats = this.freshStats();
-      this.pace = { sams: 1, walmart: 1, walmartB: 1 };
-      this.last = { sams: 0, walmart: 0, walmartB: 0 };
+      this.pace = { sams: 1, walmart: 1, walmartB: 1, amazon: 1.4 };
+      this.last = { sams: 0, walmart: 0, walmartB: 0, amazon: 0 };
       this.down = {};
       this.floor = {};
       this.setState('running');
@@ -493,6 +517,8 @@
       this.log(`Scan finished in ${mins} min — ${this.stats.samsScanned} Sam's items, ${this.stats.walmartChecked} Walmart checks, ${this.stats.profitable} profitable.`, 'ok');
       clearInterval(this.watch);
       clearInterval(this.speedTimer);
+      await this.closeAll();
+      if (this.state === 'stopping') this.log('Stopped — scan browsers closed. Results are saved.', 'ok');
       if (this.h.onRunEnd) this.h.onRunEnd({ startedAt: this.stats.startedAt, endedAt: Date.now(), stats: { ...this.stats }, keywords: queue.map((q) => q.keyword), categories: [...new Set(queue.map((q) => q.category))], preset: S.preset || '', filters: { ...S.filters } });
       this.setState('idle');
       if (S.search.notify) this.notify('Scan finished', `${this.stats.profitable} profitable products found.`);
@@ -825,6 +851,10 @@
   }
 
   // Seller filter: "Sold by other sellers" / "Sold by Walmart". Returns a drop reason or null.
+  const SITE_NAME = (site) => ({ sams: "Sam's Club", amazon: 'Amazon', target: 'Target', costco: 'Costco' }[site] || 'Walmart');
+  // Sites that build their product lists in the browser: the page is opened and read after it renders.
+  const RENDER_SITES = { target: 'https://www.target.com/', costco: 'https://www.costco.com/' };
+
   function soldByFail(wm, F) {
     const others = F.soldByOthers !== false, walmart = !!F.soldByWalmart;
     if (others && walmart) return null;

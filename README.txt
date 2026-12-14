@@ -1,4 +1,4 @@
-SW PRODUCT FINDER — DESKTOP APP (v7.8.0)
+SW PRODUCT FINDER — DESKTOP APP (v7.12.0)
 Sam's Club -> Walmart product finder. Created by Engr Ataur Rahman · WhatsApp +88 01741 282813
 =====================================================================================
 
@@ -15,8 +15,8 @@ ONE-TIME SETUP (Windows)
 2. Unzip this folder somewhere permanent, e.g. Documents\SW-Product-Finder.
 3. Double-click BUILD-WINDOWS.bat. It downloads the build tools (a few minutes the first time)
    and creates the app in the "dist" folder:
-     - "SW Product Finder Setup 7.8.0.exe"  -> installer (desktop + Start-menu shortcuts)
-     - "SW-Product-Finder-7.8.0-portable.exe" -> runs without installing
+     - "SW Product Finder Setup 7.12.0.exe"  -> installer (desktop + Start-menu shortcuts)
+     - "SW-Product-Finder-7.12.0-portable.exe" -> runs without installing
 4. Windows may say "Windows protected your PC" because the app is not code-signed.
    Click "More info" -> "Run anyway". (A code-signing certificate removes this message.)
 

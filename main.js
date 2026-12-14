@@ -137,7 +137,7 @@ const helper = (id) => { const h = helpers.get(id); if (!h || h.view.webContents
 ipcMain.handle('browser:open', async (e, key, url) => {
   const k = String(key);
   const second = k.startsWith('walmartB');
-  const site = k.startsWith('walmart') ? (second ? 'Walmart (channel 2)' : 'Walmart') : "Sam's Club";
+  const site = k.startsWith('walmart') ? (second ? 'Walmart (channel 2)' : 'Walmart') : k.startsWith('amazon') ? 'Amazon' : k.startsWith('target') ? 'Target' : k.startsWith('costco') ? 'Costco' : "Sam's Club";
   const { id, w } = createHelper(`${site} — Product Finder browser`, second ? SHOP2 : SHOP);
   await load(w, url);
   return id;
@@ -166,6 +166,16 @@ ipcMain.handle('browser:close', (e, id) => {
   if (h) { try { mainWin.contentView.removeChildView(h.view); } catch (err) { /* ignore */ } try { h.view.webContents.close(); } catch (err) { /* ignore */ } }
   helpers.delete(id);
   if (shownId === id) panelClosed();
+  return true;
+});
+ipcMain.handle('browser:closeAll', () => {
+  // Stop pressed: close every scan browser (keeps an open product page / sign-in panel).
+  for (const [id, h] of [...helpers.entries()]) {
+    if (id === viewerId || /sign in/.test(h.title)) continue;
+    try { mainWin.contentView.removeChildView(h.view); h.view.webContents.close(); } catch (err) { /* ignore */ }
+    helpers.delete(id);
+    if (shownId === id) panelClosed();
+  }
   return true;
 });
 ipcMain.handle('browser:showAll', () => {
@@ -227,7 +237,7 @@ ipcMain.handle('store:get', (e, keys) => {
 ipcMain.handle('store:set', (e, obj) => { const d = loadData(); Object.assign(d, obj || {}); saveSoon(); return true; });
 
 // Pictures and AI requests go through here: no browser CORS limits.
-const NET_ALLOWED = /^https:\/\/([a-z0-9-]+\.)*(walmartimages\.com|samsclub\.com|scene7\.com|anthropic\.com|openai\.com|googleapis\.com|x\.ai|groq\.com|openrouter\.ai)(\/|$)|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i;
+const NET_ALLOWED = /^https:\/\/([a-z0-9-]+\.)*(walmartimages\.com|samsclub\.com|scene7\.com|anthropic\.com|openai\.com|googleapis\.com|docs\.google\.com|googleusercontent\.com|media-amazon\.com|x\.ai|groq\.com|openrouter\.ai)(\/|$)|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i;
 ipcMain.handle('net:fetch', async (e, url, o) => {
   const opts = o || {};
   const custom = (loadData().swf_settings || {}).ai;

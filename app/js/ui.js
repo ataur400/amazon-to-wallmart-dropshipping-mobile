@@ -591,6 +591,7 @@
   function wire() {
     $$('.tab').forEach((t) => t.addEventListener('click', () => {
       $$('.tab').forEach((x) => x.classList.toggle('active', x === t));
+      document.body.classList.toggle('on-store', t.dataset.tab === 'store');
       $$('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + t.dataset.tab));
       if (t.dataset.tab === 'results') renderResults();
       if (t.dataset.tab === 'history') renderHistory();
@@ -865,14 +866,182 @@
     document.body.classList.toggle('m-split', (S.search.mode || 'same') !== 'same');
   }
 
+
+  // ---------------- Store scan (reverse sourcing) ----------------
+  let stTargets = [], stResults = [], stHist = [], stView = { f: 'all', sort: 'profit', run: null };
+  const ST = () => SWF.StoreScan;
+  function stAdd(list, from) {
+    const have = new Set(stTargets.map((t) => t.kind + t.id));
+    let n = 0;
+    for (const t of list) if (!have.has(t.kind + t.id)) { stTargets.push(t); have.add(t.kind + t.id); n++; }
+    stRenderTargets(); store.set({ swf_store_targets: stTargets });
+    toast(n ? `${n} new link${n > 1 ? 's' : ''} added${from ? ' from ' + from : ''}` : 'No new Walmart store or product links found' + (from ? ' in ' + from : ''));
+  }
+  function stRenderTargets() {
+    const stores = stTargets.filter((t) => t.kind === 'store').length, items = stTargets.length - stores;
+    $('#stTargets').innerHTML = stTargets.length
+      ? `<div class="muted" style="width:100%;font-size:11.5px">${stores} store${stores === 1 ? '' : 's'}${items ? ` + ${items} product link${items === 1 ? '' : 's'}` : ''} — <a href="#" id="stClearTargets">remove all</a></div>` +
+        stTargets.slice(0, 200).map((t, i) => `<span class="st-chip ${t.kind}" title="${esc(t.url)}">${t.kind === 'store' ? 'Store ' : 'Item '}${esc(t.name || t.id)}<button data-rm="${i}" title="Remove">×</button></span>`).join('')
+      : '<span class="muted">No stores added yet.</span>';
+    $('#stkStores').textContent = `0/${stores}`;
+  }
+  function stFiltered() {
+    let a = stResults.filter((r) => (stView.f === 'all' || r.source.site === stView.f) && (!stView.run || r.runId === stView.run));
+    const k = { profit: (r) => r.profit, roi: (r) => r.roi, reviews: (r) => r.walmart.reviews || 0, newest: (r) => r.at }[stView.sort];
+    return a.sort((x, y) => k(y) - k(x));
+  }
+  function stCard(r) {
+    const w = r.walmart, s = r.source;
+    return `<div class="st-card">
+      <div class="st-side">${imgTag(w.image)}<div class="mn"><span class="st-badge wm">SELL · Walmart</span><span class="st-store">${esc(r.store && r.store.name || '')}</span>
+        <a class="t" href="${esc(w.url)}" target="_blank" rel="noopener">${esc(w.name)}</a>
+        <div class="s"><span class="pr">${money(w.price)}</span> · ${w.reviews || 0} reviews${w.sellerCount ? ' · ' + w.sellerCount + ' sellers' : ''}</div></div></div>
+      <div class="st-arrow">⇠</div>
+      <div class="st-side">${imgTag(s.image)}<div class="mn"><span class="st-badge ${s.site}">BUY · ${esc(s.label)}</span>
+        <a class="t" href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.name)}</a>
+        <div class="s"><span class="pr">${money(s.price)}</span>${s.sellerName ? ' · sold by ' + esc(s.sellerName) : ''}${s.monthlySales ? ' · ' + s.monthlySales + '+ bought/mo' : ''}${r.match ? ' · match ' + r.match + '%' : ''}</div></div></div>
+      <div class="st-pf"><div class="p">+${money(r.profit)}</div><div class="r">ROI ${r.roi}% · fees ${money(r.fees && (r.fees.walmartFees ?? r.fees.wfs))}</div>
+        <span class="rk ${r.risk}" title="${esc((r.riskNotes || []).join(' · '))}">${r.risk} risk</span></div>
+    </div>`;
+  }
+  function stRender() {
+    $('#stcAll').textContent = stResults.length;
+    $('#stcSams').textContent = stResults.filter((r) => r.source.site === 'sams').length;
+    $('#stcAmazon').textContent = stResults.filter((r) => r.source.site === 'amazon').length;
+    $('#stcTarget').textContent = stResults.filter((r) => r.source.site === 'target').length;
+    $('#stcCostco').textContent = stResults.filter((r) => r.source.site === 'costco').length;
+    $('#stCount').textContent = stResults.length;
+    const a = stFiltered();
+    const run = stView.run && stHist.find((h) => h.id === stView.run);
+    $('#stRunBar').style.display = run ? '' : 'none';
+    if (run) $('#stRunBar').innerHTML = `<span>Showing results of the scan on ${new Date(run.at).toLocaleString()} — ${run.found} profitable</span><button id="stRunAll">Show all results</button>`;
+    $('#stHistCount').textContent = stHist.length;
+    $('#stList').innerHTML = a.slice(0, 300).map(stCard).join('');
+    $('#stEmpty').style.display = a.length ? 'none' : '';
+  }
+  function stSave() { store.set({ swf_store_results: stResults.slice(0, 3000) }); }
+  function stSaveHist() { store.set({ swf_store_hist: stHist.slice(0, 200) }); }
+  function stRenderHist() {
+    const best = {};
+    for (const r of stResults) { const n = (r.store && (r.store.name || r.store.id)) || '?'; best[n] = (best[n] || 0) + 1; }
+    const top = Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    $('#stBest').innerHTML = top.length ? '<span class="lbl">Best stores so far:</span>' + top.map(([n, c]) => `<span class="b">${esc(n)} · ${c}</span>`).join('') : '';
+    let day = '';
+    $('#stHistList').innerHTML = stHist.length ? stHist.map((h) => {
+      const d = new Date(h.at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      const head = d !== day ? `<div class="st-day">${d}</div>` : ''; day = d;
+      const names = (h.stores || []).map((x) => x.name || x.id).slice(0, 4).join(', ') + ((h.stores || []).length > 4 ? ` +${h.stores.length - 4} more` : '');
+      return head + `<div class="st-run"><div class="tm">${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+        <div class="ds"><b>${h.found} profitable</b> · ${h.checked} checked · ${(h.stores || []).length} store${(h.stores || []).length === 1 ? '' : 's'} · ${h.mins || '?'} min${h.sources ? Object.entries(h.sources).filter(([k]) => SWF.StoreScan.SOURCES[k]).map(([k, v]) => ` · ${SWF.StoreScan.SOURCES[k] ? SWF.StoreScan.SOURCES[k].label : k} ${v.matches}/${v.searches}`).join('') : h.amazon ? ` · Amazon ${h.amazon.matches}/${h.amazon.searches}` : ''}<br>${esc(names)}</div>
+        <div class="ac"><button class="pri" data-hshow="${h.id}">Show results</button><button data-hagain="${h.id}">Scan again</button><button data-hdel="${h.id}" title="Delete">✕</button></div></div>`;
+    }).join('') : '<div class="muted">No store scans yet.</div>';
+  }
+  async function stLoadText(text, from) { stAdd(ST().parseText(text), from); }
+  function wireStore() {
+    const drop = $('#stDrop');
+    ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const files = [...(e.dataTransfer.files || [])];
+      if (files.length) { for (const f of files) { try { await stLoadText(await ST().readFile(f), f.name); } catch (err) { toast(f.name + ': ' + err.message); } } }
+      else { const t = e.dataTransfer.getData('text'); if (t) stLoadText(t, 'dropped text'); }
+    });
+    $('#stInput').addEventListener('paste', () => setTimeout(() => { const v = $('#stInput').value; if (/walmart\.com/i.test(v)) { stLoadText(v, 'pasted text'); $('#stInput').value = ''; } }, 50));
+    $('#stInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { stLoadText($('#stInput').value, 'text'); $('#stInput').value = ''; } });
+    $('#stInput').addEventListener('blur', () => { const v = $('#stInput').value.trim(); if (v) { stLoadText(v, 'text'); $('#stInput').value = ''; } });
+    $('#stFile').addEventListener('change', async (e) => {
+      for (const f of [...e.target.files]) { try { await stLoadText(await ST().readFile(f), f.name); } catch (err) { toast(f.name + ': ' + err.message); } }
+      e.target.value = '';
+    });
+    $('#stSheetBtn').addEventListener('click', async () => {
+      const link = $('#stSheet').value.trim();
+      if (!/docs\.google\.com\/spreadsheets/.test(link)) { toast('Paste a Google Sheets link'); return; }
+      const b = $('#stSheetBtn'); b.disabled = true;
+      try { stLoadText(await ST().googleSheetText(link), 'Google Sheet'); $('#stSheet').value = ''; } catch (err) { toast(err.message); }
+      b.disabled = false;
+    });
+    $('#stTargets').addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-rm]');
+      if (rm) { stTargets.splice(Number(rm.dataset.rm), 1); stRenderTargets(); store.set({ swf_store_targets: stTargets }); }
+      if (e.target.id === 'stClearTargets') { e.preventDefault(); stTargets = []; stRenderTargets(); store.set({ swf_store_targets: [] }); }
+    });
+    $('#stFilter').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; stView.f = b.dataset.f; $$('#stFilter button').forEach((x) => x.classList.toggle('on', x === b)); stRender(); });
+    $('#stSort').addEventListener('change', (e) => { stView.sort = e.target.value; stRender(); });
+    $('#stClear').addEventListener('click', () => { if (!stResults.length || confirm('Clear all store-scan results?')) { stResults = []; stSave(); stRender(); } });
+    $('#stExport').addEventListener('click', () => {
+      const head = ['Walmart product', 'Walmart price', 'Walmart link', 'Walmart reviews', 'Store', 'Buy from', 'Source product', 'Source price', 'Source link', 'Source seller', 'Net profit', 'ROI %', 'Match %', 'Risk'];
+      const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const rows = stFiltered().map((r) => [r.walmart.name, r.walmart.price, r.walmart.url, r.walmart.reviews, r.store && r.store.name, r.source.label, r.source.name, r.source.price, r.source.url, r.source.sellerName, r.profit, r.roi, r.match, r.risk].map(q).join(','));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['﻿' + [head.join(','), ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      a.download = `store-scan-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    });
+    $('#stStart').addEventListener('click', async () => {
+      if (!canScan) { toast('Open the app from the extension to scan'); return; }
+      const pending = $('#stInput').value.trim(); if (pending) { stAdd(ST().parseText(pending)); $('#stInput').value = ''; }
+      if (!stTargets.length) { toast('Add at least one Walmart store link first'); $('#stInput').focus(); return; }
+      if (!Object.values(S.store.sources).some(Boolean)) { toast('Pick at least one place to buy from'); return; }
+      if (engine.state !== 'idle') { toast('Another scan is running — stop it first'); return; }
+      $('#stStart').disabled = true; $('#stStop').disabled = false;
+      $('#stNow').textContent = 'Starting…';
+      const stores = stTargets.filter((t) => t.kind === 'store').length;
+      const runId = 'r' + Date.now();
+      const runTargets = stTargets.slice();
+      const hEntry = { id: runId, at: Date.now(), stores: runTargets.map((t) => ({ kind: t.kind, id: t.id, url: t.url, name: t.name || '' })), checked: 0, found: 0 };
+      stHist.unshift(hEntry); stSaveHist(); stView.run = null;
+      await engine.runStore(runTargets, {
+        onProgress: (p) => {
+          $('#stkStores').textContent = `${p.storesDone}/${stores}`; $('#stkItems').textContent = p.items; $('#stkChecked').textContent = p.checked; $('#stkFound').textContent = p.found;
+          const total = Math.max(1, p.items); $('#stBarFill').style.width = Math.min(100, Math.round(p.checked / total * 100)) + '%';
+          $('#stNow').textContent = p.current ? 'Reading ' + p.current + '…' : `Checking products — ${p.checked} of ${p.items}`;
+        },
+        onStore: (st) => { const t = stTargets.find((x) => x.kind === 'store' && x.id === st.id); if (t && st.name) { t.name = st.name; stRenderTargets(); store.set({ swf_store_targets: stTargets }); } },
+        onFound: (rec) => { rec.runId = runId; stResults = stResults.filter((r) => r.key !== rec.key); stResults.unshift(rec); hEntry.found++; stSave(); stSaveHist(); stRender(); },
+        onDone: (p) => {
+          Object.assign(hEntry, { checked: p.checked, found: p.found, mins: p.mins, amazon: p.amazon || null, sources: p.sources || null, end: Date.now() });
+          hEntry.stores.forEach((x) => { const t = stTargets.find((y) => y.kind === x.kind && y.id === x.id); if (t && t.name) x.name = t.name; });
+          stSaveHist(); stRender(); $('#stNow').textContent = `Finished in ${p.mins} min — ${p.checked} products checked, ${p.found} profitable.`; $('#stBarFill').style.width = '100%'; }
+      });
+      $('#stStart').disabled = false; $('#stStop').disabled = true;
+    });
+    $('#stStop').addEventListener('click', () => engine.stop());
+    // History
+    $('#stHistBtn').addEventListener('click', () => { stRenderHist(); $('#stHist').style.display = 'flex'; });
+    $('#stHistClose').addEventListener('click', () => { $('#stHist').style.display = 'none'; });
+    $('#stHist').addEventListener('click', (e) => {
+      if (e.target.id === 'stHist') { $('#stHist').style.display = 'none'; return; }
+      const sh = e.target.closest('[data-hshow]'), ag = e.target.closest('[data-hagain]'), dl = e.target.closest('[data-hdel]');
+      if (sh) { stView.run = sh.dataset.hshow; stView.f = 'all'; $$('#stFilter button').forEach((x) => x.classList.toggle('on', x.dataset.f === 'all')); $('#stHist').style.display = 'none'; stRender(); }
+      if (ag) { const h = stHist.find((x) => x.id === ag.dataset.hagain); if (h) { stTargets = h.stores.map((x) => ({ ...x })); stRenderTargets(); store.set({ swf_store_targets: stTargets }); $('#stHist').style.display = 'none'; toast(`${h.stores.length} store${h.stores.length === 1 ? '' : 's'} loaded — press Start store scan`); } }
+      if (dl) { stHist = stHist.filter((x) => x.id !== dl.dataset.hdel); stSaveHist(); stRenderHist(); stRender(); }
+    });
+    $('#stRunBar').addEventListener('click', (e) => { if (e.target.id === 'stRunAll') { stView.run = null; stRender(); } });
+    // Test a source with one search
+    $$('[data-test]').forEach((b) => b.addEventListener('click', async () => {
+      const site = b.dataset.test, out = $('#stTestOut');
+      if (engine.state !== 'idle') { toast('Stop the running scan first'); return; }
+      $$('[data-test]').forEach((x) => { x.disabled = true; });
+      const label = SWF.StoreScan.SOURCES[site].label;
+      const term = site === 'costco' ? 'kirkland paper towels' : 'crayola markers';
+      out.className = 'st-testout'; out.textContent = `Testing ${label} — one search for "${term}"…`;
+      const r = await engine.testSource(site, term);
+      $$('[data-test]').forEach((x) => { x.disabled = false; });
+      if (r.blocked) { out.className = 'st-testout bad'; out.textContent = 'It showed a "Robot or human?" check. The scan handles this by itself; try again in a minute.'; }
+      else if (r.ok && r.noResults) { out.className = 'st-testout ok'; out.textContent = `${label} opened fine — it simply has no products for "${term}".`; }
+      else if (r.count) { out.className = 'st-testout ok'; out.innerHTML = `${esc(label)} works — ${r.count} products read. e.g. ${esc(r.sample[0] || '')}`; }
+      else { out.className = 'st-testout bad'; out.textContent = `${label}: no products could be read${r.error ? ' — ' + r.error : ''}. Send a screenshot of this and the Log tab.`; }
+    }));
+  }
+
   // ---------------- init ----------------
   async function init() {
     $('#ver').textContent = SWF.VERSION;
-    const d = await store.get(['swf_settings', 'swf_results', 'swf_seen', 'swf_saved', 'swf_log', 'swf_hist', 'swf_cache']);
+    const d = await store.get(['swf_settings', 'swf_results', 'swf_seen', 'swf_saved', 'swf_log', 'swf_hist', 'swf_cache', 'swf_store_targets', 'swf_store_results', 'swf_store_hist']);
     hist = d.swf_hist && d.swf_hist.runs ? d.swf_hist : { runs: [], checks: [] };
     const oldV = d.swf_settings ? d.swf_settings._v || 1 : SWF.SETTINGS_VERSION;
     S = SWF.deepMerge(SWF.DEFAULT_SETTINGS, SWF.migrate(d.swf_settings) || {});
-    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — human checks: closed in 5 s, fresh tab in 10 s; if Walmart keeps asking, shown to you once'), 600); }
+    if (oldV < SWF.SETTINGS_VERSION) { store.set({ swf_settings: S }); setTimeout(() => toast('Updated to v' + SWF.VERSION + ' — Stop closes every scan browser at once; Costco replaces Home Depot in Store scan'), 600); }
     SWF.Icons.hydrate(document);
     results = d.swf_results || {};
     seen = d.swf_seen || {};
@@ -884,6 +1053,8 @@
     $('#seenCount').textContent = Object.keys(seen).length;
     $('#cacheCount').textContent = engine.importCache(d.swf_cache);
     updateHistCount();
+    stTargets = d.swf_store_targets || []; stResults = d.swf_store_results || []; stHist = d.swf_store_hist || [];
+    wireStore(); stRenderTargets(); stRender();
   }
   init();
 })();

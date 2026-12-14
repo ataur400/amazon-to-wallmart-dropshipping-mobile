@@ -46,6 +46,7 @@
   <nav class="tabs" role="tablist">
     <button class="tab active" data-tab="scan"><i class="gi" data-i="search" data-c="orange" data-s="sm"></i>Scan</button>
     <button class="tab" data-tab="results"><i class="gi" data-i="trend" data-c="green" data-s="sm"></i>Results <span class="count" id="resCount">0</span></button>
+    <button class="tab tab-new" data-tab="store"><i class="gi" data-i="store" data-c="pink" data-s="sm"></i>Store scan <em class="newdot">NEW</em> <span class="count" id="stCount">0</span></button>
     <button class="tab" data-tab="fees"><i class="gi" data-i="calc" data-c="purple" data-s="sm"></i>Fees &amp; Calculator</button>
     <button class="tab" data-tab="history"><i class="gi" data-i="clock" data-c="gold" data-s="sm"></i>History</button>
     <button class="tab" data-tab="tools"><i class="gi" data-i="gear" data-c="teal" data-s="sm"></i>Tools</button>
@@ -327,6 +328,105 @@
   </div>
 </section>
 
+<!-- ================= STORE SCAN (reverse sourcing) ================= -->
+<section class="panel" id="tab-store">
+  <div class="st-hero">
+    <div class="st-hero-l"><i class="gi" data-i="store" data-c="pink" data-s="xl"></i>
+      <div><h2>Store scan — find where other sellers source</h2>
+      <p>Give it Walmart seller stores. It reads every product in those stores, finds the same product on <b>Sam's Club</b>, <b>Amazon</b>, <b>Target</b> and <b>Costco</b>, and keeps the ones that leave at least your minimum profit after all Walmart fees.</p></div></div>
+    <div class="st-hero-r">
+      <div class="st-steps"><span><b>1</b>Add stores</span><i>→</i><span><b>2</b>Pick sources</span><i>→</i><span><b>3</b>Start</span></div>
+      <button class="st-histbtn" id="stHistBtn"><i class="gi" data-i="clock" data-c="gold" data-s="sm"></i>History <span id="stHistCount">0</span></button>
+    </div>
+  </div>
+  <div class="st-grid">
+    <div class="st-left">
+      <div class="card k-pink">
+        <div class="card-h"><i class="gi" data-i="link" data-c="pink" data-s="lg"></i><div><h2>Your Walmart stores</h2><p>Paste links, drop a file, or use a Google Sheet.</p></div><span class="step">STEP 1</span></div>
+        <div class="st-drop" id="stDrop">
+          <textarea id="stInput" rows="6" placeholder="Paste Walmart store links here — one per line, or any text that contains them&#10;https://www.walmart.com/global/seller/101234567&#10;https://www.walmart.com/seller/102345678&#10;Product links (walmart.com/ip/…) and bare seller IDs work too."></textarea>
+          <div class="st-drop-hint"><i class="gi" data-i="upload" data-c="pink" data-s="md"></i><span>Drop a .txt, .csv or .xlsx file here</span></div>
+        </div>
+        <div class="st-row">
+          <label class="btn3d b-slate small st-file"><input type="file" id="stFile" accept=".txt,.csv,.xlsx,.tsv" multiple hidden><i class="gi" data-i="upload" data-c="blue" data-s="xs"></i><span>Upload file</span></label>
+          <div class="st-gs"><i class="gi" data-i="grid" data-c="green" data-s="xs"></i><input type="url" id="stSheet" placeholder="Google Sheet link (shared: anyone with the link)"><button class="btn3d b-green small" id="stSheetBtn"><span>Load</span></button></div>
+        </div>
+        <div class="st-found" id="stTargets"><span class="muted">No stores added yet.</span></div>
+      </div>
+      <div class="card k-blue">
+        <div class="card-h"><i class="gi" data-i="target" data-c="blue" data-s="lg"></i><div><h2>Where to buy &amp; what to keep</h2><p>Same fees as your main scan (Fees tab).</p></div><span class="step">STEP 2</span></div>
+        <div class="st-src">
+          <label class="st-srcbox"><input type="checkbox" data-k="store.sources.sams"><i class="gi" data-i="warehouse" data-c="blue" data-s="md"></i><div><b>Sam's Club</b><span>Bulk prices, member deals</span></div></label>
+          <label class="st-srcbox"><input type="checkbox" data-k="store.sources.amazon"><i class="gi" data-i="cart" data-c="orange" data-s="md"></i><div><b>Amazon</b><span>Third-party sellers by default</span></div></label>
+          <label class="st-srcbox"><input type="checkbox" data-k="store.sources.target"><i class="gi" data-i="target" data-c="red" data-s="md"></i><div><b>Target</b><span>Household, grocery, baby</span></div></label>
+          <label class="st-srcbox"><input type="checkbox" data-k="store.sources.costco"><i class="gi" data-i="warehouse" data-c="red" data-s="md"></i><div><b>Costco</b><span>Bulk packs — great for bulk split</span></div></label>
+        </div>
+        <div class="st-test"><span class="st-test-l">Test a source:</span><button class="st-tb" data-test="sams">Sam's Club</button><button class="st-tb" data-test="amazon">Amazon</button><button class="st-tb" data-test="target">Target</button><button class="st-tb" data-test="costco">Costco</button><span id="stTestOut" class="st-testout"></span></div>
+        <div class="pair mt8">
+          <label class="fld"><span>Minimum profit ($)</span><input type="number" step="0.5" min="0" data-k="store.minProfit"></label>
+          <label class="fld"><span>Minimum ROI (%)</span><input type="number" step="5" min="0" data-k="store.minRoi"></label>
+        </div>
+        <div class="pair mt8">
+          <label class="fld"><span>Walmart reviews — minimum</span><input type="number" step="10" min="0" data-k="store.minReviews"></label>
+          <label class="fld"><span>maximum <em>(0 = no limit)</em></span><input type="number" step="100" min="0" data-k="store.maxReviews"></label>
+        </div>
+        <div class="pair mt8">
+          <label class="fld"><span>Walmart price from ($)</span><input type="number" step="1" min="0" data-k="store.walmartMin"></label>
+          <label class="fld"><span>to ($)</span><input type="number" step="1" min="1" data-k="store.walmartMax"></label>
+        </div>
+        <div class="pair mt8">
+          <label class="fld"><span>Store pages to read</span><input type="number" min="1" max="10" data-k="store.pagesPerStore"></label>
+          <label class="fld"><span>Max products per store</span><input type="number" min="10" max="1000" step="10" data-k="store.maxItemsPerStore"></label>
+        </div>
+        <label class="chk mt8"><input type="checkbox" data-k="store.excludeSoldByAmazon"> <span>Skip Amazon listings sold by Amazon.com — keep regular third-party sellers</span></label>
+        <label class="chk"><input type="checkbox" data-k="store.skipWalmartSold"> Skip products Walmart.com sells itself</label>
+        <p class="hint">Brand protection and your avoid list (Listing safety) apply here too.</p>
+      </div>
+      <div class="st-go">
+        <button class="btn3d b-pink big" id="stStart"><i class="gi" data-i="play" data-c="pink" data-s="sm"></i><span>Start store scan</span></button>
+        <button class="btn3d b-red" id="stStop" disabled><i class="gi" data-i="stop" data-c="red" data-s="sm"></i><span>Stop</span></button>
+      </div>
+    </div>
+    <div class="st-right">
+      <div class="card k-green">
+        <div class="st-kpis">
+          <div><b id="stkStores">0/0</b><span>Stores read</span></div>
+          <div><b id="stkItems">0</b><span>Store products</span></div>
+          <div><b id="stkChecked">0</b><span>Checked</span></div>
+          <div class="hl"><b id="stkFound">0</b><span>Profitable</span></div>
+        </div>
+        <div class="st-bar"><i id="stBarFill"></i></div>
+        <div class="st-now" id="stNow">Ready.</div>
+      </div>
+      <div class="card k-green">
+        <div class="res-toolbar">
+          <div class="seg" id="stFilter">
+            <button data-f="all" class="on">All <span id="stcAll">0</span></button>
+            <button data-f="sams">Sam's Club <span id="stcSams">0</span></button>
+            <button data-f="amazon">Amazon <span id="stcAmazon">0</span></button>
+            <button data-f="target">Target <span id="stcTarget">0</span></button>
+            <button data-f="costco">Costco <span id="stcCostco">0</span></button>
+          </div>
+          <select id="stSort"><option value="profit">Sort: Net profit</option><option value="roi">Sort: ROI</option><option value="reviews">Sort: Walmart reviews</option><option value="newest">Sort: Newest</option></select>
+          <button class="btn3d b-blue small" id="stExport"><i class="gi" data-i="download" data-c="blue" data-s="xs"></i><span>Export CSV</span></button>
+          <button class="btn3d b-red small" id="stClear"><i class="gi" data-i="trash" data-c="red" data-s="xs"></i><span>Clear</span></button>
+        </div>
+        <div id="stRunBar" class="st-runbar" style="display:none"></div>
+        <div id="stList" class="st-list"></div>
+        <div class="empty" id="stEmpty"><i class="gi" data-i="store" data-c="pink" data-s="xl"></i><b>No store results yet</b><span>Add Walmart stores on the left and press Start store scan.</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="stHist" class="st-modal" style="display:none">
+  <div class="st-modal-card">
+    <div class="st-modal-h"><i class="gi" data-i="clock" data-c="gold" data-s="md"></i><div><h3>Store scan history</h3><p>Every store scan you ran — open its results or scan the same stores again.</p></div><button class="ib-x" id="stHistClose">✕</button></div>
+    <div id="stBest" class="st-best"></div>
+    <div id="stHistList" class="st-histlist"></div>
+  </div>
+</div>
+
 <!-- ================= FEES ================= -->
 <section class="panel" id="tab-fees">
   <div class="card k-blue method-card">
@@ -471,6 +571,7 @@
 <script src="js/risk.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/storescan.js"></script>
 <script src="js/ui.js"></script>
 <!-- Desktop app: in-app browser panel (Sam's Club / Walmart pages are shown here, inside the app) -->
 <div id="inapp" class="inapp" style="display:none">
