@@ -8,7 +8,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "build-win": "electron-builder --win nsis portable",
+    "build-win": "electron-builder --win nsis",
     "build-mac": "electron-builder --mac dmg"
   },
   "devDependencies": {
@@ -32,8 +32,7 @@
     "win": {
       "icon": "build/icon.ico",
       "target": [
-        "nsis",
-        "portable"
+        "nsis"
       ]
     },
     "nsis": {
@@ -43,9 +42,6 @@
       "createStartMenuShortcut": true,
       "shortcutName": "eBaytoAWS Product Finder",
       "artifactName": "eBaytoAWS-Product-Finder-Setup-${version}.exe"
-    },
-    "portable": {
-      "artifactName": "eBaytoAWS-Product-Finder-${version}-portable.exe"
     },
     "mac": {
       "icon": "build/icon.png",

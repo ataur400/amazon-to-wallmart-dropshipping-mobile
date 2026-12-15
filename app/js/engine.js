@@ -122,7 +122,9 @@
       await prev;
       try {
         const sp = SWF.SPEEDS[this.h.getSettings().search.speed] || SWF.SPEEDS.normal;
-        const gap = rand(sp.min, sp.max) * this.pace[site];
+        let gap = rand(sp.min, sp.max) * this.pace[site];
+        // Desktop app: eBay is read gently — one page at a time, 4–7 s apart — so eBay does not limit the app.
+        if (SWF.isDesktop && site === 'ebay') gap = Math.max(gap, rand(4000, 7000) * Math.max(1, this.pace[site] / 1.6));
         const wait = this.last[site] + gap - Date.now();
         if (wait > 0) await this.sleepInterruptible(wait);
         this.last[site] = Date.now();
@@ -164,7 +166,9 @@
         if (attempt < 2) return this.page(site, url, kind, wantedId, attempt + 1, worker);
         return { ok: false, error: e.message || String(e), items: [] };
       }
-      const mode = this.h.getSettings().search.browseMode;
+      // Desktop app: eBay pages are opened like a normal visit (the whole page loads) instead of background
+      // requests — eBay accepts that from the app far better.
+      const mode = SWF.isDesktop && site === 'ebay' ? 'navigate' : this.h.getSettings().search.browseMode;
       let res;
       const P = SWF.Platform;
       const home = site === 'sams' ? 'https://www.samsclub.com/' : site === 'amazon' ? 'https://www.amazon.com/' : site === 'ebay' ? 'https://www.ebay.com/' : 'https://www.walmart.com/';

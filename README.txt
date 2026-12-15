@@ -15,10 +15,9 @@ INSTALL
 Download "eBaytoAWS-Product-Finder-Setup-1.4.0.exe", double-click, install.
 Windows may say "Windows protected your PC" (the app is not code-signed):
 click "More info" -> "Run anyway".
-No install wanted? Use "eBaytoAWS-Product-Finder-1.4.0-portable.exe".
 
 FIRST RUN
-1. Settings & log tab -> "Sign in to eBay" (needed to read SOLD listings). Click Hide when done.
+1. No sign-in needed. (Optional: Settings & log -> "Sign in to eBay" also lets the app read SOLD listings.)
 2. Product search -> "Test eBay", "Test Walmart", "Test Amazon".
 3. Type keywords or pick groups -> Start product search (Ctrl+Enter). Esc stops.
 
