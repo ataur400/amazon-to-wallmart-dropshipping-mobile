@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eBaytoAWS Product Finder</title>
+<meta name="color-scheme" content="light">
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/modern.css">
+<link rel="stylesheet" href="css/ebay.css">
+</head>
+<body class="on-scan">
+<div class="page-bg" aria-hidden="true"></div>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="brand eb-brand">
+      <div class="eb-logo"><img src="icons/logo.png" alt="EAWS — eBay to Amazon Walmart Sam's Club Product Finder"><i class="eb-shine"></i></div>
+      <div class="eb-name">
+        <h1 class="eb-h1">eBaytoAWS <span>Product Finder</span></h1>
+        <p class="tagline">Buy on <b>Amazon</b>, <b>Walmart</b> and <b>Sam's Club</b> — sell on <b>eBay</b>. Real eBay sold prices, competition and every eBay fee, so you only see products that keep your minimum profit.</p>
+        <div class="eb-route">
+          <span class="rt amz"><i class="gi" data-i="cart" data-c="orange" data-s="xs"></i>Amazon</span>
+          <span class="rt wm"><i class="gi" data-i="store" data-c="blue" data-s="xs"></i>Walmart</span>
+          <span class="rt sc"><i class="gi" data-i="warehouse" data-c="indigo" data-s="xs"></i>Sam's Club</span>
+          <span class="rt-arrow"><i></i><i></i><i></i></span>
+          <span class="rt eb"><i class="gi" data-i="tag" data-c="purple" data-s="xs"></i>eBay US</span>
+          <span class="rt pf"><i class="gi" data-i="coins" data-c="green" data-s="xs"></i>$5+ profit</span>
+        </div>
+      </div>
+    </div>
+    <div class="hero-side">
+      <div class="ver-badge" title="Current version"><span>Version</span><b>v<span id="ver"></span></b><em>NEW</em></div>
+      <div class="side-row"><button class="hist-btn" id="btnHistory" title="Open scan history"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg>History <span class="hb" id="histCount">0</span></button><span class="clock"><i class="gi" data-i="calendar" data-c="slate" data-s="xs"></i><span id="clockText"></span></span>
+      <span class="pill" id="statePill"><i class="led"></i><b id="stateText">Ready</b></span></div>
+    </div>
+  </div>
+  <div class="flow eb-flow">
+    <div class="eb-mini" id="heroStats">
+      <span><i class="gi" data-i="trend" data-c="green" data-s="xs"></i><b id="hsFound">0</b> profitable found</span>
+      <span><i class="gi" data-i="star" data-c="gold" data-s="xs"></i><b id="hsSaved">0</b> saved</span>
+      <span><i class="gi" data-i="coins" data-c="green" data-s="xs"></i>best <b id="hsBest">—</b></span>
+      <span><i class="gi" data-i="clock" data-c="slate" data-s="xs"></i><b id="hsRuns">0</b> scans</span>
+    </div>
+    <div class="flow-spacer"></div>
+    <div class="creator">
+      <span class="cr-by"><i class="gi" data-i="star" data-c="gold" data-s="xs"></i>Created by</span>
+      <b class="cr-name">Engr Ataur Rahman</b>
+      <a class="cr-wa" href="https://wa.me/8801741282813" target="_blank" rel="noopener" title="Chat on WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg>WhatsApp <span>+88 01741 282813</span></a>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="scan"><i class="gi" data-i="search" data-c="orange" data-s="sm"></i>Product search</button>
+    <button class="tab" data-tab="seller"><i class="gi" data-i="users" data-c="pink" data-s="sm"></i>eBay seller scan</button>
+    <button class="tab" data-tab="results"><i class="gi" data-i="trend" data-c="green" data-s="sm"></i>Results <span class="count" id="resCount">0</span></button>
+    <button class="tab" data-tab="fees"><i class="gi" data-i="calc" data-c="purple" data-s="sm"></i>eBay fees &amp; calculator</button>
+    <button class="tab" data-tab="history"><i class="gi" data-i="clock" data-c="gold" data-s="sm"></i>History</button>
+    <button class="tab" data-tab="tools"><i class="gi" data-i="gear" data-c="teal" data-s="sm"></i>Settings &amp; log</button>
+  </nav>
+</header>
+
+<div class="actionbar">
+  <div class="chips" id="criteriaChips"></div>
+  <div class="actions">
+    <button class="btn3d b-blue" id="btnStart"><i class="gi" data-i="play" data-c="blue" data-s="sm"></i><span id="btnStartTx">Start product search</span><kbd>Ctrl ↵</kbd></button>
+    <button class="btn3d b-gold" id="btnPause" disabled><i class="gi" data-i="pause" data-c="gold" data-s="sm"></i><span>Pause</span></button>
+    <button class="btn3d b-red" id="btnStop" disabled><i class="gi" data-i="stop" data-c="red" data-s="sm"></i><span>Stop</span><kbd>Esc</kbd></button>
+    <button class="btn3d b-green" id="btnExport"><i class="gi" data-i="download" data-c="green" data-s="sm"></i><span>Export CSV</span></button>
+  </div>
+</div>
+
+<div class="eb-limit hidden" id="limitBanner"><i class="gi" data-i="clock" data-c="orange" data-s="lg"></i><div class="grow"><b>eBay is limiting searches from this browser</b><span id="limitText">The scan is waiting and will continue by itself.</span></div></div>
+<div class="banner hidden" id="blockedBanner">
+  <i class="gi" data-i="shield" data-c="gold" data-s="lg"></i>
+  <div class="grow"><b id="blockedTitle">Human check needed</b><span id="blockedText"></span></div>
+  <div class="row-gap"><button class="btn3d b-slate" id="btnShowBlocked"><i class="gi" data-i="eye" data-c="slate" data-s="sm"></i>Open that tab</button><button class="btn3d b-blue" id="btnResume2"><i class="gi" data-i="play" data-c="blue" data-s="sm"></i>Resume now</button></div>
+</div>
+
+<main>
+<div class="eb-layout">
+<div class="eb-main">
+
+<!-- ================= PRODUCT SEARCH ================= -->
+<section class="panel active" id="tab-scan">
+  <div class="st-hero eb-hero">
+    <div class="st-hero-l"><i class="gi" data-i="search" data-c="orange" data-s="xl"></i>
+      <div><h2>Product search — find what sells on eBay</h2>
+      <p>Type keywords or pick groups. The finder reads the products on your sources, finds the <b>same product on eBay</b> (sold in the last 90 days and listed now) and keeps the ones that leave at least your minimum profit after the eBay final value fee, order fee, shipping label and packaging.</p></div></div>
+    <div class="st-hero-r"><div class="st-steps"><span><b>1</b>Keywords</span><i>→</i><span><b>2</b>Sources</span><i>→</i><span><b>3</b>Start</span></div></div>
+  </div>
+  <div class="card k-orange">
+    <div class="card-h"><i class="gi" data-i="type" data-c="orange" data-s="lg"></i><div><h2>What to search</h2><p>Your own keywords are searched first, then the groups you pick.</p></div><span class="step">STEP 1</span></div>
+    <label class="fld"><span><i class="gi" data-i="type" data-c="indigo" data-s="xs"></i>Keywords <em>(one per line or comma separated)</em></span>
+      <textarea data-k="ebay.keywords" rows="3" placeholder="e.g. crayola markers, splenda packets, wd-40, play doh, ziploc bags"></textarea></label>
+    <div class="cat-grid mt8" id="catGrid"></div>
+    <div class="row-gap mt8"><button class="link" id="catAll"><i class="gi" data-i="check" data-c="green" data-s="xs"></i>Select all groups</button><button class="link" id="catNone"><i class="gi" data-i="x" data-c="red" data-s="xs"></i>Clear groups</button><button class="link" id="btnWinners"><i class="gi" data-i="trend" data-c="green" data-s="xs"></i>More like my winners</button></div>
+  </div>
+  <div class="card k-blue">
+    <div class="card-h"><i class="gi" data-i="cart" data-c="blue" data-s="lg"></i><div><h2>Where to buy</h2><p>All three are searched at the same time.</p></div><span class="step">STEP 2</span></div>
+    <div class="st-src eb-src">
+      <label class="st-srcbox"><input type="checkbox" data-k="ebay.sources.walmart"><i class="gi" data-i="store" data-c="blue" data-s="md"></i><div><b>Walmart</b><span>Low prices, free shipping $35+</span></div></label>
+      <label class="st-srcbox"><input type="checkbox" data-k="ebay.sources.amazon"><i class="gi" data-i="cart" data-c="orange" data-s="md"></i><div><b>Amazon</b><span>Prime shipping, huge range</span></div></label>
+      <label class="st-srcbox"><input type="checkbox" data-k="ebay.sources.sams"><i class="gi" data-i="warehouse" data-c="indigo" data-s="md"></i><div><b>Sam's Club</b><span>Bulk and member prices</span></div></label>
+    </div>
+    <div class="st-test"><button class="btn3d b-slate small" data-test="ebay"><i class="gi" data-i="tag" data-c="blue" data-s="xs"></i><span>Test eBay</span></button><button class="btn3d b-slate small" data-test="walmart"><i class="gi" data-i="store" data-c="blue" data-s="xs"></i><span>Test Walmart</span></button><button class="btn3d b-slate small" data-test="amazon"><i class="gi" data-i="cart" data-c="orange" data-s="xs"></i><span>Test Amazon</span></button><button class="btn3d b-slate small" data-test="sams"><i class="gi" data-i="warehouse" data-c="indigo" data-s="xs"></i><span>Test Sam's</span></button></div>
+    <div id="testOut" class="eb-testout"></div>
+  </div>
+  <div class="card k-green">
+    <div class="card-h"><i class="gi" data-i="filter" data-c="green" data-s="lg"></i><div><h2>What to keep</h2><p>Profit is after every eBay fee — see the Fees tab.</p></div><span class="step">STEP 3</span></div>
+    <div class="eb-fgrid">
+      <label class="fld"><span>Minimum profit ($)</span><input type="number" step="0.5" min="0" data-k="ebay.minProfit"></label>
+      <label class="fld"><span>Minimum ROI (%)</span><input type="number" step="5" min="0" data-k="ebay.minRoi"></label>
+      <label class="fld"><span>Sold on eBay, last 90 days — at least</span><input type="number" min="0" data-k="ebay.minSold"></label>
+      <label class="fld"><span>Max eBay competitors <em>(0 = any)</em></span><input type="number" min="0" data-k="ebay.maxCompetitors"></label>
+      <label class="fld"><span>Buy price from ($)</span><input type="number" step="1" min="0" data-k="ebay.buyMin"></label>
+      <label class="fld"><span>to ($)</span><input type="number" step="1" min="1" data-k="ebay.buyMax"></label>
+      <label class="fld"><span>eBay price from ($)</span><input type="number" step="1" min="0" data-k="ebay.sellMin"></label>
+      <label class="fld"><span>to ($)</span><input type="number" step="1" min="1" data-k="ebay.sellMax"></label>
+      <label class="fld"><span>Source reviews — at least</span><input type="number" step="10" min="0" data-k="ebay.minSourceReviews"></label>
+      <label class="fld"><span>Products per keyword, per source</span><input type="number" min="1" max="60" data-k="ebay.perKeyword"></label>
+    </div>
+    <label class="fld mt8"><span>eBay sell price to use</span><select data-k="ebay.priceBasis">
+      <option value="smart">Smart — the lower of sold median and lowest active price (safest)</option>
+      <option value="average">Average selling price — the average of all sellers' prices</option>
+      <option value="sold">Sold median — what buyers really paid</option>
+      <option value="active">Lowest active price — beat the cheapest seller now</option></select></label>
+    <div class="eb-checks">
+      <label class="chk"><input type="checkbox" data-k="ebay.checkActive"> <span>Also read active listings (competition and lowest price)</span></label>
+      <label class="chk"><input type="checkbox" data-k="ebay.newOnly"> <span>New condition only</span></label>
+      <label class="chk"><input type="checkbox" data-k="ebay.usOnly"> <span>US eBay only — US-located listings, US prices in $</span></label>
+      <label class="chk"><input type="checkbox" data-k="ebay.showPossible"> <span>Also show possible matches — marked "Check match"</span></label>
+      <label class="chk"><input type="checkbox" data-k="ebay.excludeSoldByAmazon"> <span>Skip Amazon items sold by Amazon.com</span></label>
+      <label class="chk"><input type="checkbox" data-k="ebay.hideVero"> <span>Hide VeRO brands (brands that often remove reseller listings)</span></label>
+    </div>
+    <div class="eb-go"><button class="btn3d b-blue big" id="scanStart"><i class="gi" data-i="play" data-c="blue" data-s="sm"></i><span>Start product search</span></button></div>
+  </div>
+</section>
+
+<!-- ================= eBAY SELLER SCAN ================= -->
+<section class="panel" id="tab-seller">
+  <div class="st-hero eb-hero">
+    <div class="st-hero-l"><i class="gi" data-i="users" data-c="pink" data-s="xl"></i>
+      <div><h2>eBay seller scan — learn from sellers who already win</h2>
+      <p>Give it eBay sellers. It reads what they <b>sold</b> (or list now), finds the same product on Walmart, Amazon and Sam's Club, and keeps the ones you can buy cheaper and still make your minimum profit at their price. A "2 Pack" or "Lot of 3" is priced as 2 or 3 units.</p></div></div>
+    <div class="st-hero-r"><div class="st-steps"><span><b>1</b>Add sellers</span><i>→</i><span><b>2</b>Start</span></div></div>
+  </div>
+  <div class="card k-pink">
+    <div class="card-h"><i class="gi" data-i="link" data-c="pink" data-s="lg"></i><div><h2>eBay sellers</h2><p>Usernames, store links (ebay.com/str/…) or profile links (ebay.com/usr/…).</p></div><span class="step">STEP 1</span></div>
+    <textarea id="sellerInput" rows="5" class="eb-area" placeholder="One per line, e.g.&#10;prosales09&#10;https://www.ebay.com/str/yourcompetitor&#10;https://www.ebay.com/usr/another_seller"></textarea>
+    <div class="st-found" id="sellerList"><span class="muted">No sellers added yet.</span></div>
+    <div class="pair mt8">
+      <label class="fld"><span>Read the seller's</span><select data-k="ebay.sellerMode"><option value="sold">Sold items — proven sales (best)</option><option value="active">Active listings</option></select></label>
+      <label class="fld"><span>Pages per seller <em>(240 listings each)</em></span><input type="number" min="1" max="20" data-k="ebay.sellerPages"></label>
+    </div>
+    <p class="hint">Minimum profit, price ranges, sources and the other filters come from Product search.</p>
+    <div class="eb-go"><button class="btn3d b-pink big" id="sellerStart"><i class="gi" data-i="play" data-c="pink" data-s="sm"></i><span>Start seller scan</span></button></div>
+  </div>
+</section>
+
+<!-- ================= RESULTS ================= -->
+<section class="panel" id="tab-results">
+  <div class="card k-green">
+    <div class="res-toolbar eb-toolbar">
+      <div class="seg" id="resFilter">
+        <button data-f="all" class="on">All <span id="fcAll">0</span></button>
+        <button data-f="walmart">Walmart <span id="fcWalmart">0</span></button>
+        <button data-f="amazon">Amazon <span id="fcAmazon">0</span></button>
+        <button data-f="sams">Sam's Club <span id="fcSams">0</span></button>
+        <button data-f="possible">Check match <span id="fcPossible">0</span></button>
+        <button data-f="saved">★ Saved <span id="fcSaved">0</span></button>
+      </div>
+      <input type="search" id="resSearch" placeholder="Search results…">
+      <select id="resSort"><option value="profit">Sort: Net profit</option><option value="roi">Sort: ROI</option><option value="avgprofit">Sort: Profit at average price</option><option value="sold">Sort: Sold on eBay</option><option value="sellers">Sort: Fewest eBay sellers</option><option value="margin">Sort: Margin</option><option value="newest">Sort: Newest</option></select>
+      <button class="btn3d b-red small" id="resClear"><i class="gi" data-i="trash" data-c="red" data-s="xs"></i><span>Clear</span></button>
+    </div>
+    <div id="runBar" class="st-runbar" style="display:none"></div>
+    <div id="resList" class="eb-list"></div>
+    <div class="empty" id="resEmpty"><i class="gi" data-i="trend" data-c="green" data-s="xl"></i><b>No results yet</b><span>Run a Product search or an eBay seller scan — profitable products appear here as they are found.</span></div>
+  </div>
+</section>
+
+<!-- ================= FEES ================= -->
+<section class="panel" id="tab-fees">
+  <div class="eb-feegrid">
+    <div class="card k-purple">
+      <div class="card-h"><i class="gi" data-i="percent" data-c="purple" data-s="lg"></i><div><h2>eBay selling fees</h2><p>Most categories, 2026. The fee is charged on item + shipping + sales tax.</p></div></div>
+      <div class="eb-fgrid">
+        <label class="fld"><span>Final value fee (%)</span><input type="number" step="0.05" min="0" data-k="ebay.fees.fvfPct"></label>
+        <label class="fld"><span>Buyer sales tax the fee includes (%)</span><input type="number" step="0.5" min="0" data-k="ebay.fees.taxPct"></label>
+        <label class="fld"><span>Per-order fee, orders over $<b id="thrLbl">10</b></span><input type="number" step="0.05" min="0" data-k="ebay.fees.perOrderHigh"></label>
+        <label class="fld"><span>Per-order fee, $10 or less</span><input type="number" step="0.05" min="0" data-k="ebay.fees.perOrderLow"></label>
+        <label class="fld"><span>Promoted Listings ad rate (%)</span><input type="number" step="0.5" min="0" data-k="ebay.fees.promotedPct"></label>
+        <label class="fld"><span>Returns / damage allowance (% of sale)</span><input type="number" step="0.5" min="0" data-k="ebay.fees.returnPct"></label>
+      </div>
+      <label class="chk mt8"><input type="checkbox" data-k="ebay.fees.topRated"> <span>Top Rated Plus — 10% off the final value fee</span></label>
+      <p class="hint">Have an eBay Store? Lower the final value fee to your store's rate. Clothing, shoes, guitars, heavy equipment and some other categories have different rates.</p>
+    </div>
+    <div class="card k-orange">
+      <div class="card-h"><i class="gi" data-i="cart" data-c="orange" data-s="lg"></i><div><h2>Your buying costs</h2><p>Added to every product you buy.</p></div></div>
+      <div class="eb-fgrid">
+        <label class="fld"><span>Sales tax when buying (%)</span><input type="number" step="0.5" min="0" data-k="ebay.fees.buyTaxPct"></label>
+        <label class="fld"><span>Shipping from source, per unit ($)</span><input type="number" step="0.25" min="0" data-k="ebay.fees.sourceShip"></label>
+        <label class="fld"><span>Packaging per order ($)</span><input type="number" step="0.05" min="0" data-k="ebay.fees.packaging"></label>
+        <label class="fld"><span>Other cost per unit ($)</span><input type="number" step="0.25" min="0" data-k="ebay.fees.otherPerUnit"></label>
+        <label class="fld"><span>Packaging weight (lb)</span><input type="number" step="0.05" min="0" data-k="ebay.fees.packWeightLb"></label>
+        <label class="fld"><span>Weight when unknown (lb)</span><input type="number" step="0.25" min="0.1" data-k="ebay.fees.fallbackWeightLb"></label>
+      </div>
+      <p class="hint">0% sales tax assumes a resale certificate. Buying with tax? Set your state's rate here.</p>
+    </div>
+    <div class="card k-blue">
+      <div class="card-h"><i class="gi" data-i="truck" data-c="blue" data-s="lg"></i><div><h2>Shipping label — eBay Labels, USPS Ground Advantage</h2><p>Estimated average-zone prices. Edit to match what eBay Labels charges you.</p></div></div>
+      <div class="eb-ship">
+        <label class="fld"><span>up to 4 oz</span><input type="number" step="0.05" data-k="ebay.fees.ship.oz4"></label>
+        <label class="fld"><span>up to 8 oz</span><input type="number" step="0.05" data-k="ebay.fees.ship.oz8"></label>
+        <label class="fld"><span>up to 12 oz</span><input type="number" step="0.05" data-k="ebay.fees.ship.oz12"></label>
+        <label class="fld"><span>up to 15.99 oz</span><input type="number" step="0.05" data-k="ebay.fees.ship.oz16"></label>
+        <label class="fld"><span>2 lb</span><input type="number" step="0.05" data-k="ebay.fees.ship.lb2"></label>
+        <label class="fld"><span>3 lb</span><input type="number" step="0.05" data-k="ebay.fees.ship.lb3"></label>
+        <label class="fld"><span>4 lb</span><input type="number" step="0.05" data-k="ebay.fees.ship.lb4"></label>
+        <label class="fld"><span>5 lb</span><input type="number" step="0.05" data-k="ebay.fees.ship.lb5"></label>
+        <label class="fld"><span>each lb over 5</span><input type="number" step="0.05" data-k="ebay.fees.ship.perLbOver5"></label>
+      </div>
+      <p class="hint">The finder prices every product as "free shipping": the buyer pays one total, you buy the label.</p>
+    </div>
+    <div class="card k-green eb-calc">
+      <div class="card-h"><i class="gi" data-i="calc" data-c="green" data-s="lg"></i><div><h2>Profit calculator</h2><p>Try any product.</p></div></div>
+      <div class="eb-fgrid">
+        <label class="fld"><span>Buy price ($)</span><input type="number" step="0.01" id="cBuy" value="9.99"></label>
+        <label class="fld"><span>eBay price, shipping included ($)</span><input type="number" step="0.01" id="cSell" value="24.99"></label>
+        <label class="fld"><span>Product weight (lb)</span><input type="number" step="0.05" id="cWt" value="0.8"></label>
+        <label class="fld"><span>Units in the listing</span><input type="number" step="1" min="1" id="cUnits" value="1"></label>
+      </div>
+      <div id="calcOut" class="eb-calcout"></div>
+    </div>
+  </div>
+  <div class="card k-gold eb-policy">
+    <i class="gi" data-i="info" data-c="gold" data-s="lg"></i>
+    <div><b>Selling on eBay from retail sources</b><span>eBay does not allow listing an item and then having another retailer or marketplace ship it straight to your buyer. Buy the stock first, then ship it yourself (or from your own warehouse / prep center). Always check that you may resell the brand — VeRO brands are marked in Results.</span></div>
+  </div>
+</section>
+
+<!-- ================= HISTORY ================= -->
+<section class="panel" id="tab-history">
+  <div class="card k-gold">
+    <div class="card-h"><i class="gi" data-i="clock" data-c="gold" data-s="lg"></i><div><h2>Scan history</h2><p>Every finished or stopped scan. Click one to see its results.</p></div>
+      <button class="btn3d b-red small" id="histClear" style="margin-left:auto"><i class="gi" data-i="trash" data-c="red" data-s="xs"></i><span>Clear history</span></button></div>
+    <div id="histList" class="eb-hist"></div>
+  </div>
+</section>
+
+<!-- ================= TOOLS ================= -->
+<section class="panel" id="tab-tools">
+  <div class="eb-feegrid">
+    <div class="card k-teal">
+      <div class="card-h"><i class="gi" data-i="bolt" data-c="teal" data-s="lg"></i><div><h2>Speed &amp; browser</h2><p>Faster finds more; careful avoids human checks.</p></div></div>
+      <div class="eb-fgrid">
+        <label class="fld"><span>Speed</span><select data-k="search.speed"><option value="careful">Careful</option><option value="normal">Normal</option><option value="fast">Fast</option><option value="turbo">Turbo</option></select></label>
+        <label class="fld"><span>Products checked at the same time</span><select data-k="search.parallel"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+        <label class="fld"><span>When a site asks "are you human?"</span><select data-k="search.onCheck"><option value="auto">Hands-free — close it, short break, continue</option><option value="ask">Show it to me</option></select></label>
+        <label class="fld"><span>Hands-free: break before retrying (s)</span><input type="number" min="5" data-k="search.breakSec"></label>
+        <label class="fld"><span>eBay prices as seen from US ZIP</span><input type="text" maxlength="5" data-k="ebay.usZip" placeholder="10001"></label>
+      </div>
+      <label class="chk mt8"><input type="checkbox" data-k="search.hiddenScan"> <span>Scan in a minimized window (pops up only when a check needs you)</span></label>
+      <label class="chk"><input type="checkbox" data-k="search.notify"> <span>Notify me when a scan finishes</span></label>
+    </div>
+    <div class="card k-red">
+      <div class="card-h"><i class="gi" data-i="shield" data-c="red" data-s="lg"></i><div><h2>VeRO brands</h2><p>Brands known to remove reseller listings on eBay. Marked in Results.</p></div></div>
+      <textarea data-k="ebay.veroBrands" rows="9" class="eb-area"></textarea>
+    </div>
+  </div>
+  <div class="card k-blue desktop-only">
+    <div class="card-h"><i class="gi" data-i="users" data-c="blue" data-s="lg"></i><div><h2>Sign in (desktop app)</h2><p>Sign in once — the app remembers it. Sign in to <b>eBay</b> so sold listings can be read.</p></div></div>
+    <div class="row-gap">
+      <button class="btn3d b-blue small" data-open-site="ebay"><span>Sign in to eBay</span></button>
+      <button class="btn3d b-gold small" data-open-site="amazon"><span>Amazon</span></button>
+      <button class="btn3d b-slate small" data-open-site="walmart"><span>Walmart</span></button>
+      <button class="btn3d b-slate small" data-open-site="sams"><span>Sam's Club</span></button>
+      <button class="btn3d b-purple small" id="btnShowHelpers"><span>Show scan browsers</span></button>
+    </div>
+  </div>
+  <div class="card k-indigo">
+    <div class="card-h"><i class="gi" data-i="list" data-c="slate" data-s="lg"></i><div><h2>Log</h2><p>What the finder did, step by step.</p></div>
+      <div class="row-gap" style="margin-left:auto"><button class="btn3d b-slate small" id="logCopy"><span>Copy</span></button><button class="btn3d b-red small" id="logClear"><span>Clear</span></button></div></div>
+    <div id="logBox" class="log eb-log"></div>
+  </div>
+</section>
+</div>
+
+<!-- ================= SIDE: progress + live (scan tabs) ================= -->
+<aside class="eb-side">
+  <div class="card k-green">
+    <div class="st-kpis">
+      <div><b id="kItems">0</b><span>Products</span></div>
+      <div><b id="kChecked">0</b><span>Checked</span></div>
+      <div class="hl"><b id="kFound">0</b><span>Profitable</span></div>
+    </div>
+    <div class="st-bar"><i id="barFill"></i></div>
+    <div class="st-now" id="nowText">Ready.</div>
+    <div class="eb-srcstat" id="srcStat"></div>
+    <details class="st-why" id="whyBox"><summary>Why products were not kept <span id="whyTotal" class="muted"></span></summary><div id="whyList" class="st-whylist"><div class="muted">Appears during a scan.</div></div></details>
+  </div>
+  <div class="card k-purple st-livecard">
+    <div class="st-live-h"><span class="lv-dot"></span><b>Live</b><span class="muted">— being checked now</span><span class="st-live-sp"></span><span id="liveRate" class="muted"></span></div>
+    <div id="liveList" class="st-live"><div class="muted st-live-empty">Start a scan to watch every product being checked.</div></div>
+  </div>
+  <div class="card k-gold">
+    <div class="eb-recent-h"><i class="gi" data-i="coins" data-c="gold" data-s="sm"></i><b>Latest profitable</b><button class="link" id="seeAll">See all →</button></div>
+    <div id="recent" class="eb-recent"><div class="muted">Nothing yet.</div></div>
+  </div>
+</aside>
+</div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<div id="liveWin" class="livewin idle">
+  <button class="lw-head" id="lwToggle" title="Show / hide the live search window"><span class="lv-dot"></span><b>Live search</b><span id="lwState">idle</span><span class="lw-car">▾</span></button>
+  <div class="lw-body"><div id="lwList" class="lw-list"><div class="lw-empty">Nothing is being searched right now.</div></div></div>
+</div>
+
+<div id="inapp" class="inapp" style="display:none">
+  <div class="inapp-card">
+    <div class="inapp-bar">
+      <div class="inapp-l"><span class="inapp-dot"></span><b id="inappTitle">Browser</b><span id="inappReason" class="inapp-reason"></span></div>
+      <div class="inapp-tabs" id="inappTabs"></div>
+      <div class="inapp-r">
+        <button class="ib" data-nav="back" title="Back">←</button>
+        <button class="ib" data-nav="reload" title="Reload">⟳</button>
+        <button class="ib" data-nav="external" title="Open this page in my normal browser">↗ My browser</button>
+        <button class="ib close" id="inappClose" title="Hide — the scan keeps running">Hide ✕</button>
+      </div>
+    </div>
+    <div id="inappSlot" class="inapp-slot"><div class="inapp-wait">Loading…</div></div>
+  </div>
+</div>
+<script src="js/config.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/platform.js"></script>
+<script src="js/fees.js"></script>
+<script src="js/match.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/ebayfees.js"></script>
+<script src="js/ebayscan.js"></script>
+<script src="js/ebayui.js"></script>
+</body>
+</html>

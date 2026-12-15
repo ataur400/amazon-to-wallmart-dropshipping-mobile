@@ -1,0 +1,55 @@
+{
+  "name": "ebaytoaws-product-finder",
+  "productName": "eBaytoAWS Product Finder",
+  "version": "1.4.0",
+  "description": "eBaytoAWS Product Finder \u2014 buy on Amazon, Walmart and Sam's Club, sell on eBay. Created by Engr Ataur Rahman (WhatsApp +88 01741 282813).",
+  "author": "Engr Ataur Rahman",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build-win": "electron-builder --win nsis portable",
+    "build-mac": "electron-builder --mac dmg"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "com.ataurrahman.ebaytoaws",
+    "productName": "eBaytoAWS Product Finder",
+    "copyright": "Engr Ataur Rahman",
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "build/icon.*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "eBaytoAWS Product Finder",
+      "artifactName": "eBaytoAWS-Product-Finder-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "eBaytoAWS-Product-Finder-${version}-portable.exe"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.business"
+    }
+  }
+}
